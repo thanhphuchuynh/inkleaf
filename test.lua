@@ -30,8 +30,9 @@ p["libs/libkoreader-lfs"]={attributes=function(file,attr)
     return {size=10,modification=100}
 end,mkdir=function() end}
 p["readhistory"]={hist={{file=path.."Cobalt.epub"}}}
+local today=os.date("%Y-%m-%d")
 p["ui/widget/booklist"]={getBookInfo=function() return {percent_finished=.68} end}
-p["lua-ljsqlite3/init"]={open=function() return {rowexec=function() return 5,7200,300 end,close=function() end} end}
+p["lua-ljsqlite3/init"]={open=function() return {rowexec=function() return 5,7200,300 end,exec=function() return {{today,os.date("%Y-%m-%d",os.time()-86400)},{300,1500}},2 end,close=function() end} end}
 p["ffi/sha2"]={md5=function() return "test" end}
 p.json={encode=function() return "{}" end}
 local img={getWidth=function() return 200 end,getHeight=function() return 300 end,free=function() end}
@@ -65,11 +66,13 @@ do
     local nodes,cases=ffi.new("InkNode[128]"),0
     for tab=0,3 do for filter=0,3 do for count=0,9 do for _,rows in ipairs{4,7,9} do for flag=0,1 do
         local pct=({0,1,68,100})[filter+1]
-        local st={tab=tab,filter=filter,page=1,pages=2,count=count,rows=rows,has_last=flag,recent=flag,compact=flag,progress={[0]=pct}}
-        local c=ffi.new("InkState",tab,filter,1,2,count,rows,flag,flag,flag)
+        local st={tab=tab,sort=filter%2,goal=({10,20,37,45})[filter+1],week={},page=1,pages=2,count=count,rows=rows,has_last=flag,recent=flag,compact=flag,progress={[0]=pct}}
+        local c=ffi.new("InkState",tab,filter%2,1,2,count,rows,flag,flag,flag)
         c.progress[0]=pct
+        c.goal=st.goal
+        for i=0,6 do st.week[i]=i*count; c.week[i]=i*count end
         -- Learning views share the other fields, so vary them together.
-        for view=0,(tab==2 and 6 or 0) do
+        for _,view in ipairs(tab==2 and {0,1,2,3,4,5,6,7} or tab==1 and {0,8,9} or {0}) do
         st.view,st.due,st.saved,st.list,st.learned=view,count*flag,count,filter%3,flag
         c.view,c.due,c.saved,c.list,c.learned=view,count*flag,count,filter%3,flag
         local list,n=lua.layout(st)
@@ -84,6 +87,12 @@ do
     end end end end end
     print(cases.." layouts match C++")
 end
+local library=dofile("package/inkleaf/library.lua")
+assert(library.title("in-search-of-the-visual-learner")=="In search of the visual learner")
+assert(library.title("Hacking- The Art (2nd ed. 2008) - Erickson.pdf-cdeKey_GMSOTPMZ")=="Hacking- The Art (2nd ed. 2008) - Erickson")
+assert(library.title("[X - X] Harry Potter&_039_s Stone{J.K.}{11} libgen")=="Harry Potter's Stone")
+assert(library.title("Bo Gia - Mario Puzo (11)")=="Bo Gia - Mario Puzo" and library.title("A (2009)")=="A (2009)")
+assert(library.fold("Kiếm Lai ĐƯỜNG")=="kiem lai duong")
 dofile("package/inkleaf/patches/2-inkleaf.lua")
 local function paint()
     painted={}
@@ -104,10 +113,20 @@ screen:onShelfSwipe(nil,{direction="west"})
 tap(.5,.2)
 assert(opened==path.."Little Islands.epub" and not screen)
 fm:showFiles()
-tap(.64,.12)
-assert(#screen.visible==1)
+tap(.85,.12)                                 -- search
+assert(screen.state.view==9 and screen.state.count==0)
+for _,at in ipairs{{.455,.677},{.74,.677},{.265,.677}} do tap(at[1],at[2]) end
+assert(screen.state.count==1 and painted["tie_"] and painted["Tiếng Việt"])
+tap(.8,.85); assert(painted["ti_"]); tap(.45,.94); tap(.45,.59)
+assert(painted["ti 5_"] and painted["No books found"]); tap(.8,.94); assert(painted["Type a title"])
+for _,at in ipairs{{.455,.677},{.74,.677},{.265,.677}} do tap(at[1],at[2]) end
 tap(.4,.21)
 assert(opened==path.."Tiếng Việt.pdf")
+fm:showFiles(); tap(.93,.04); tap(.2,.12)    -- shelves
+assert(screen.state.view==8 and screen.state.count==2 and painted["Other"] and painted["11 books"])
+tap(.2,.25); assert(screen.state.view==0 and painted["Other  ›"])
+tap(.6,.12); assert(screen.state.sort==1); tap(.6,.12)
+tap(.2,.12); tap(.2,.15)
 fm:showFiles()
 tap(.12,.96)
 tap(.4,.2)
@@ -115,6 +134,9 @@ assert(not screen and opened:match("pdf$") and not scheduled)
 fm:showFiles()
 tap(.62,.96); tap(.62,.74)
 assert(painted["2h 00m"] and painted["0h 05m"])
+tap(.93,.04); assert(painted["5 of 20 min   ›"] and painted["Goal reached yesterday"]); tap(.6,.65)
+assert(screen.state.view==7 and painted["20 minutes"] and painted["25"]); tap(.15,.35); assert(painted["10 minutes"])
+tap(.62,.35); assert(painted["30 minutes"] and painted["25 min to go today"]); tap(.38,.35)
 tap(.88,.96)
 settings.vocabulary_builder.enabled=false; settings.dicts_order={}
 for i=0,5 do tap(.7,.14+.1*i) end
@@ -152,7 +174,8 @@ assert(quit)
 -- State handoff to the native home screen.
 dofile("package/inkleaf/patches/8-inkleaf-state.lua")
 local state=assert(io.open(home.."/home.state")):read("*a")
-assert(state:find("history\t2\nbook\t"..path.."Tiếng Việt.pdf\t68\t",1,true),state)
+assert(state:find("\nread\t"..path.."Cobalt.epub\t68\t1\t0\nday\t"..today.."\t5\n",1,true),state)
+assert(state:find("history\t2\n",1,true)==1 and state:find("\nbook\t"..path.."Tiếng Việt.pdf\t68\t",1,true),state)
 assert(state:find("\nstats\t1\t5\t2h 00m\t0h 05m\t"..os.date("%Y-%m-%d").."\n",1,true),state)
 assert(state:find("\noptions\t1\t0\t1\n",1,true),state)
 

@@ -1,4 +1,4 @@
-# InkLeaf 0.6.1 — Kindle Basic 4
+# InkLeaf 0.7 — Kindle Basic 4
 
 A CrossInk-inspired home screen for a jailbroken Kindle Basic 4.
 
@@ -13,8 +13,10 @@ InkLeaf loads KOReader after your choice instead; delete that file to try again.
 If the native screen cannot run, the KOReader shelf appears.
 
 - Home: continue reading, progress, three more books, cached covers
-- Library: All / EPUB / PDF / Other, paging by swipe or button
-- Learn: flashcards for words you looked up, word lists, reading stats
+- Library: a shelf for each folder in `documents` with finished counts, sorting by
+  recent or title, search without accents, cleaned-up file names
+- Learn: flashcards for words you looked up, word lists, reading stats, and a
+  daily reading goal with the last seven days
 - Settings: compact list, covers, cover on sleep, saving words, Vietnamese
   dictionary first, flashcard answer in Vietnamese or English
 

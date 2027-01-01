@@ -28,7 +28,12 @@ local steps = {
     end},
     {2, function() local r = reader(); r:onClose(); r:showFileManager() end},
     {4, function() assert(not reader()); shot("2-home") end},
-    {1, function() tap(370, 950); shot("3-library") end},
+    {1, function() 
+        tap(370, 950); shot("3-library")
+        tap(850, 120); tap(117, 763); shot("3a-search"); assert(shelf().state.count > 0, "search")  -- "a"
+        tap(890, 40); tap(200, 120); shot("3b-shelves"); tap(890, 40)
+        tap(620, 950); tap(500, 650); shot("3c-goal"); assert(shelf().state.view == 7); tap(890, 40); tap(370, 950)
+    end},
     {1, function()
         tap(620, 950); shot("4-learn")
         local s, learn, names = shelf(), package.loaded.inkleaf_learn, {}

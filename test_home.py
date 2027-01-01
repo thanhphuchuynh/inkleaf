@@ -26,6 +26,16 @@ def run(root, *steps):
     return data[17:], action.read_text().split("\n")[:2] if action.exists() else None
 
 
+def keys(text):
+    """Taps on the search keyboard."""
+    out = []
+    for c in text:
+        if c == " ": out.append("300,930"); continue
+        for r, row in enumerate(("1234567890", "qwertyuiop", "asdfghjkl", "zxcvbnm")):
+            if c in row: out.append(f"{25 + (48 if r == 2 else 0) + row.index(c) * 96 + 44},{552 + r * 86 + 39}")
+    return out
+
+
 def ink(px, x0, y0, x1, y1):
     """Share of dark pixels inside a region given in thousandths."""
     x0, x1, y0, y1 = x0 * 1072 // 1000, x1 * 1072 // 1000, y0 * 1448 // 1000, y1 * 1448 // 1000
@@ -64,15 +74,31 @@ with tempfile.TemporaryDirectory() as root:
     assert one != two != three
     assert run(root, library, *["swipe-left"] * 9)[0] == three, "stops at the last page"
     assert run(root, library, "swipe-left", "swipe-right")[0] == one
-    assert run(root, library, "620,120", "400,200")[1] == ["open", books[2]], "PDF filter"
-    assert run(root, library, "400,200")[1] == ["open", books[3]]
-    assert run(root, library, "swipe-left", "100,120")[0] == one, "filter returns to page 1"
+    assert run(root, library, "850,120", *keys("tieng viet"), "400,200")[1] == ["open", books[2]], "search without accents"
+    assert run(root, library, "850,120", *keys("dune eng"), "400,200")[1] == ["open", books[1]], "title and shelf"
+    assert run(root, library, "600,120", "400,200")[1] == ["open", books[3]], "by title"
+    assert run(root, library, "200,120", "400,250", "400,200")[1] == ["open", books[1]], "English shelf"
+    assert run(root, library, "swipe-left", "600,120", "600,120")[0] == one, "sorting returns to page 1"
+    for odd in (library, ), (library, "850,120", "800,930", "800,850"), (library, "200,120", "swipe-left"): run(root, *odd)
 
     px, action = run(root, "620,950", "500,740")
     assert action is None and ink(px, 710, 125, 960, 690) > .005
     today = px
     Path(root, "home.state").write_text("\n".join(state).replace(str(date.today()), "2020-01-01"))
     assert run(root, "620,950", "500,740")[0] != today, "yesterday's reading is not shown as today"
+
+    # Daily goal: two days that met 20 minutes, then a higher goal.
+    from datetime import timedelta
+    day = lambda n: (date.today() - timedelta(n)).isoformat()
+    Path(root, "home.state").write_text("\n".join(state + [f"read\t{books[3]}\t100\t5000\t1", f"day\t{day(0)}\t25", f"day\t{day(1)}\t21", "day\tbad"]) + "\n")
+    assert run(root, library, "400,200")[1] == ["open", books[3]], "last opened first"
+    goal = ("620,950", "500,650")
+    px, _ = run(root, *goal)
+    box = lambda px, i: ink(px, 50 + i * 132, 530, 70 + i * 132, 610) > .9
+    assert [box(px, i) for i in range(7)] == [False] * 5 + [True] * 2
+    px, _ = run(root, *goal, "600,350")
+    assert Path(root, "goal").read_text() == "30\n" and not box(px, 6)
+    assert run(root, *goal)[0] == px, "goal is remembered"
 
     # Learning: an empty tab, then a full review.
     learn = "620,950"
@@ -106,4 +132,14 @@ with tempfile.TemporaryDirectory() as root:
     run(root, learn, "500,450")
     assert run(root, "870,950")[1] == ["settings", ""]
     assert run(root, "890,40")[1] == ["exit", ""]
+    # Titles and search keys must equal library.lua, including odd names.
+    names = ["in-search-of-the-visual-learner", "x.pdf-cdeKey_AB12", "[A] B (11)", "[A]", "{x}", "a{b}", "---", "a--b", "(1)", "Kiếm Lai - ĐÀO_x", "A &_039_s (2009)",
+             "-cdeKey_", "é", "Tie\u0302\u0301ng", "  two  spaces ", "B.PDF", "C (123)", "D ()", "日本-語"]
+    Path(root, "catalog").write_bytes(b"".join(f"{D}{'TOEIC/Part 1/' if i % 2 else ''}{n}.epub".encode() + b"\0" for i, n in enumerate(names)))
+    native = subprocess.check_output([*command, root, "build/fonts", "--names"], text=True)
+    script = """local l=dofile('package/inkleaf/library.lua')
+    for p in io.read('*a'):gmatch('[^%z]+') do local t=l.title(p:match('([^/]+)%.%w+$')); print(p..'\\t'..t..'\\t'..l.fold(t..' '..l.shelf(p))) end"""
+    lua = subprocess.check_output(["luajit", "-e", script], input=Path(root, "catalog").read_bytes()).decode()
+    diff = set(native.splitlines()) ^ set(lua.splitlines())
+    assert not diff and len(native.splitlines()) == len(names), diff
 print(f"Native home passed ({checks} runs)")

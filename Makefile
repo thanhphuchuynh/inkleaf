@@ -9,10 +9,10 @@ build/shelf.so: shelf.cpp shelf.h | build
 	$(CXX) $(CXXFLAGS) -dynamiclib shelf.cpp -o $@
 build/index: index.cpp | build
 	$(CXX) $(CXXFLAGS) $< -o $@
-build/home: home.cpp kindle.h learn.h shelf.cpp shelf.h third_party/stb_truetype.h | build
+build/home: home.cpp kindle.h learn.h library.h shelf.cpp shelf.h third_party/stb_truetype.h | build
 	$(CXX) $(CXXFLAGS) home.cpp shelf.cpp -o $@
 test: build/shelf.so build/index build/home
-	cp $(APP)/shelf.lua $(APP)/learn.lua build
+	cp $(APP)/shelf.lua $(APP)/learn.lua $(APP)/library.lua build
 	KO_HOME=build luajit test.lua
 	sh -n $(APP)/start.sh
 	sh -n package/documents/InkLeaf.sh
@@ -26,5 +26,5 @@ arm:
 archive: test
 	rm -f build/InkLeaf-Basic4.zip
 	cd package && zip -q ../build/InkLeaf-Basic4.zip extensions/inkleaf/config.xml extensions/inkleaf/menu.json documents/InkLeaf.sh inkleaf/icon.png \
-		inkleaf/index inkleaf/home inkleaf/shelf.lua inkleaf/learn.lua inkleaf/start.sh inkleaf/patches/1-inkleaf-home.lua \
+		inkleaf/index inkleaf/home inkleaf/shelf.lua inkleaf/learn.lua inkleaf/library.lua inkleaf/start.sh inkleaf/patches/1-inkleaf-home.lua \
 		inkleaf/patches/2-inkleaf.lua inkleaf/patches/21-inkleaf-wait.lua inkleaf/patches/8-inkleaf-state.lua

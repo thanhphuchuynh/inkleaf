@@ -8,7 +8,7 @@ local function read(path)
     f:close()
     return data
 end
-local layout,learn = dofile(home.."/shelf.lua"),dofile(home.."/learn.lua")
+local layout,learn,library = dofile(home.."/shelf.lua"),dofile(home.."/learn.lua"),dofile(home.."/library.lua")
 local FM = require("apps/filemanager/filemanager")
 local UI = require("ui/uimanager")
 local Device = require("device")
@@ -21,7 +21,8 @@ local lfs = require("libs/libkoreader-lfs")
 local S = G_reader_settings
 local Shelf = require("ui/widget/container/inputcontainer"):extend{covers_fullscreen=true}
 local normal, active = FM.showFiles, nil
-local tab, filter, page = 0,0,1
+local tab, sort, page = 0,0,1
+local shelf, query, shelves = "","",{""}
 local view, list, word, session = 0,1,nil,nil
 local books, byPath = {},{}
 local dict = (os.getenv("STARDICT_DATA_DIR") or "data/dict").."/English-Vietnamese dictionary/en_vi.ifo"
@@ -76,12 +77,39 @@ local function covers() return S:readSetting("inkleaf_covers")~=false end
 for path in (read(home.."/catalog") or ""):gmatch("([^%z]+)%z") do
     local name,ext = path:match("([^/]+)%.(%w+)$")
     if name and path:sub(1,18)=="/mnt/us/documents/" and not byPath[path] then
-        name = name:gsub("[_%c]"," ")
-        local b = {path=path,title=name,key=name:lower(),ext=ext:upper()}
+        name = library.title(name)
+        local b = {path=path,title=name,key=name:lower(),ext=ext:upper(),shelf=library.shelf(path)}
+        b.search = library.fold(name.." "..b.shelf)
         books[#books+1],byPath[path]=b,b
+        if not shelves[b.shelf] then shelves[b.shelf]=true; shelves[#shelves+1]=b.shelf end
     end
 end
-table.sort(books,function(a,b) return a.key<b.key end)
+table.sort(books,function(a,b) if a.key~=b.key then return a.key<b.key end; return a.path<b.path end)
+table.sort(shelves,function(a,b) return library.fold(a)<library.fold(b) end)
+
+-- Reading goal and minutes per day, from KOReader's statistics.
+local function goal()
+    local n=tonumber((read(home.."/goal") or ""):match("%d+"))
+    return n and n>=1 and n<=999 and n or 20
+end
+local function readingDays()
+    local out,path={},home.."/settings/statistics.sqlite3"
+    if not lfs.attributes(path) then return out end
+    local db
+    local ok,err=pcall(function()
+        db=require("lua-ljsqlite3/init").open(path)
+        local r,n=db:exec([[SELECT date(start_time,'unixepoch','localtime') d, sum(duration) FROM page_stat_data
+            WHERE duration>0 GROUP BY d ORDER BY d DESC LIMIT 400]])
+        for i=1,tonumber(n) or 0 do out[i]={r[1][i],math.floor(tonumber(r[2][i])/60)} end
+    end)
+    if db then db:close() end
+    if not ok then print("InkLeaf reading days unavailable",err) end
+    return out
+end
+local function dayBefore(n)
+    local t=os.date("*t")
+    return os.time{year=t.year,month=t.month,day=t.day-n,hour=12}
+end
 
 local function stats()
     local result={#books,0,"–","–","–"}
@@ -194,14 +222,33 @@ local function progress(b)
     local info=require("ui/widget/booklist").getBookInfo(b.path)
     return math.min(100,math.max(0,math.floor((info.percent_finished or 0)*100+.5)))
 end
+-- Progress of every opened book; sidecar files are read once per visit at most.
+local function opened()
+    local list={}
+    for i,entry in ipairs(require("readhistory").hist) do
+        local b=byPath[entry.file]
+        if b and #list<80 then
+            local info=require("ui/widget/booklist").getBookInfo(b.path)
+            b.progress=progress(b)
+            b.opened=tonumber(entry.time) or 1
+            b.finished=info.status=="complete" or b.progress>=99
+            list[#list+1]=b
+        end
+    end
+    return list
+end
 -- Called by 8-inkleaf-state.lua while KOReader is closing.
 package.loaded.inkleaf_learn=learn
 package.loaded.inkleaf_export=function()
     local saved,why=pcall(learn.refresh)
     if not saved then print("InkLeaf words not saved",why) end
-    local list,opened=homeBooks()
-    local lines={"history\t"..opened}
+    local list,count=homeBooks()
+    local lines={"history\t"..count}
     local started=os.time()
+    for _,b in ipairs(opened()) do
+        lines[#lines+1]=table.concat({"read",b.path,b.progress,b.opened,b.finished and 1 or 0},"\t")
+    end
+    for _,d in ipairs(readingDays()) do lines[#lines+1]="day\t"..d[1].."\t"..d[2] end
     for _,b in ipairs(list) do
         local base=cacheBase(b)
         -- Add missing covers, but do not hold up closing for long.
@@ -235,7 +282,10 @@ function Shelf:init()
     }
     local ok,err=pcall(learn.refresh)  -- words looked up since the last time
     if not ok then print("InkLeaf words unavailable",err) end
-    self.state={progress={}}
+    opened()
+    self.days={}
+    for _,d in ipairs(readingDays()) do self.days[d[1]]=d[2] end
+    self.state={progress={},week={}}
     self.images,self.fetched={},{}
     self.loadNext=function()
         if active~=self or tab~=0 or not covers() then return end
@@ -267,7 +317,8 @@ end
 function Shelf:update()
     UI:unschedule(self.loadNext)
     local st=self.state
-    st.tab,st.filter,st.view,st.list=tab,filter,view,list
+    st.tab,st.sort,st.view,st.list,st.goal=tab,sort,view,list,goal()
+    for i=0,6 do st.week[i]=self:minutes(6-i) end
     st.due,st.saved=#learn.list(0,os.time()),#learn.cards
     self.card=view==5 and word or (view==1 or view==2) and session.queue[1] or nil
     st.learned=self.card and self.card.streak>=learn.LEARNED and 1 or 0
@@ -287,18 +338,32 @@ function Shelf:update()
             st.progress[i-1]=b.progress
         end
     elseif tab==1 then
-        if self.cachedFilter~=filter then
-            self.filtered={}
-            for _,b in ipairs(books) do
-                local kind=b.ext=="EPUB" and 1 or b.ext=="PDF" and 2 or 3
-                if filter==0 or filter==kind then self.filtered[#self.filtered+1]=b end
-            end
-            self.cachedFilter=filter
+        self.filtered={}
+        local words={}
+        for w in library.fold(query):gmatch("%S+") do words[#words+1]=w end
+        for i,b in ipairs(books) do
+            local keep
+            if view==9 then
+                keep=query~=""
+                for _,w in ipairs(words) do keep=keep and b.search:find(w,1,true) end
+            else keep=shelf=="" or b.shelf==shelf end
+            b.order=i
+            if keep then self.filtered[#self.filtered+1]=b end
         end
-        st.pages=math.max(1,math.ceil(#self.filtered/st.rows))
-        page=math.max(1,math.min(st.pages,page))
+        if view==9 or sort==0 then
+            table.sort(self.filtered,function(a,b)
+                local x,y=a.opened or 0,b.opened or 0
+                if x~=y then return x>y end
+                return a.order<b.order
+            end)
+        end
+        local rows=view==9 and 4 or view==8 and 7 or st.rows
+        st.pages=math.max(1,math.ceil((view==8 and #shelves or #self.filtered)/rows))
+        page=view==9 and 1 or math.max(1,math.min(st.pages,page))
         st.page=page
-        for i=(page-1)*st.rows+1,math.min(#self.filtered,page*st.rows) do shown[#shown+1]=self.filtered[i] end
+        if view~=8 then
+            for i=(page-1)*rows+1,math.min(#self.filtered,page*rows) do shown[#shown+1]=self.filtered[i] end
+        end
     elseif tab==2 then
         if view==4 then
             self.words=learn.list(list,os.time())
@@ -312,14 +377,43 @@ function Shelf:update()
             toggle(vocabulary().enabled),available() and toggle(preferred()) or "Missing",englishFirst() and "English" or "Vietnamese","›"}
     end
     st.count=#shown
+    if tab==1 and view==8 then st.count=math.min(7,#shelves-(page-1)*7) end
     if tab==2 and view==4 then st.count=math.min(7,#self.words-(page-1)*7) end
     self.nodes,self.count=layout.layout(st)
     self:scheduleCover()
 end
 
 local function plural(n) return n..(n==1 and " word" or " words") end
+function Shelf:minutes(daysAgo) return self.days[os.date("%Y-%m-%d",dayBefore(daysAgo))] or 0 end
+function Shelf:streak()
+    local target,n=self.state.goal,0
+    local today=self:minutes(0)>=target and 0 or 1
+    while n<400 and self:minutes(n+today)>=target do n=n+1 end
+    return n
+end
+function Shelf:libraryText(key,i)
+    if key=="@shelf" then return (shelf=="" and "All books" or shelf).."  ›"
+    elseif key=="@query" then return query=="" and "Type a title" or query.."_"
+    elseif key=="@empty" then return query=="" and "You can leave out accents." or "No books found" end
+    local name=shelves[(page-1)*7+i+1]
+    if not name then return "" end
+    if key=="@shelfname" then return name=="" and "All books" or name end
+    local total,done=0,0
+    for _,b in ipairs(books) do if name=="" or b.shelf==name then total=total+1; if b.finished then done=done+1 end end end
+    return done>0 and done.." of "..total.." finished" or total..(total==1 and " book" or " books")
+end
+local libraryKeys={["@shelf"]=true,["@query"]=true,["@empty"]=true,["@shelfname"]=true,["@shelfinfo"]=true}
 function Shelf:learnText(key,i)
     local st,now=self.state,os.time()
+    if key=="@today" then return st.week[6].." of "..st.goal.." min   ›"
+    elseif key=="@goal" then return st.goal.." minutes"
+    elseif key=="@minutes" then return tostring(st.week[i])
+    elseif key=="@day" then return ({"Sun","Mon","Tue","Wed","Thu","Fri","Sat"})[tonumber(os.date("%w",dayBefore(6-i)))+1]
+    elseif key=="@streak" or key=="@hint" then
+        local n=self:streak()
+        if n>0 then return "Goal reached "..(n==1 and (st.week[6]>=st.goal and "today" or "yesterday") or n.." days in a row") end
+        return key=="@hint" and "Hold a word in a book to save it here." or math.max(0,st.goal-st.week[6]).." min to go today"
+    end
     if key=="@review" then return plural(st.due).." to review"
     elseif key=="@due" then return st.due>0 and plural(st.due) or st.saved>0 and "All done" or "No words yet"
     elseif key=="@next" then
@@ -350,14 +444,15 @@ function Shelf:learnText(key,i)
 end
 function Shelf:resolve(key,i)
     if key:sub(1,1)~="@" then return key end
+    if libraryKeys[key] then return self:libraryText(key,i) end
     local b=self.visible[i+1]
     if key=="@review" or tab==2 and key~="@value" and key~="@status" and key~="@pages" then return self:learnText(key,i) end
     if key=="@title" then return b.title
     elseif key=="@author" then return b.author or b.ext
     elseif key=="@percent" then return b.progress>0 and b.progress.."% read" or "Open book  ›"
-    elseif key=="@short" then return tab==0 and b.progress>0 and b.progress.."%" or b.ext
+    elseif key=="@short" then return b.finished and "Finished" or (b.progress or 0)>0 and b.progress.."%" or b.ext
     elseif key=="@value" then return tostring(self.values[i+1])
-    elseif key=="@pages" then return page.." / "..self.state.pages.."   ·   "..(tab==2 and #self.words or #self.filtered)
+    elseif key=="@pages" then return page.." / "..self.state.pages.."   ·   "..(tab==2 and #self.words or view==8 and #shelves or #self.filtered)
     elseif key=="@status" then
         local ok,v=pcall(function() return Device:getPowerDevice():getCapacity() end)
         return os.date("%H:%M")..(ok and tonumber(v) and "   "..v.."%" or "")
@@ -402,6 +497,10 @@ function Shelf:paintTo(bb,x,y)
                 bb:paintRect(a+8,b+8,c-16,d-16,BB.COLOR_WHITE)
                 label(book.ext,a,b,c,d,18,6)
             end
+        elseif band(n.style,257)==257 then
+            bb:paintRect(a,b,c,d,BB.COLOR_BLACK)
+            bb:paintRect(a+3,b+3,c-6,d-6,BB.COLOR_WHITE)
+            label(self:resolve(n.text,n.slot),a,b,c,d,n.size,n.style)
         elseif band(n.style,128)>0 then
             wrapped(self:resolve(n.text,n.slot),a,b,c,d,n.size,n.style)
         elseif band(n.style,1)>0 then
@@ -421,12 +520,26 @@ function Shelf:act(action)
     if action==1 then self:onShowingReader(); UI:quit(); return true
     elseif action==2 then self:onShowingReader(); normal(FM,"/mnt/us/documents"); return true
     elseif action==3 or action==4 then
-        if tab~=1 and (tab~=2 or view~=4) then return true end
+        if not (tab==1 and view~=9 or tab==2 and view==4) then return true end
         local nextPage=math.min(self.state.pages,math.max(1,page+(action==3 and -1 or 1)))
         if nextPage==page then return true end
         page=nextPage
     elseif action>=10 and action<14 then tab,view,page=action-10,0,1
-    elseif action>=20 and action<24 then filter,page=action-20,1
+    elseif action==20 then sort,page=1-sort,1
+    elseif action==21 then view,page=8,1
+    elseif action==22 then view,page=9,1
+    elseif action>=40 and action<47 then
+        local name=shelves[(page-1)*7+action-39]
+        if not name then return true end
+        shelf,view,page=name,0,1
+    elseif action==68 then view=7
+    elseif action>=90 and action<94 then
+        local out=io.open(home.."/goal","wb")
+        if out then out:write(({10,20,30,45})[action-89],"\n"); out:close() end
+    elseif action==138 then query=""
+    elseif action==137 then query=query:sub(1,-2)
+    elseif action>=100 and action<137 then
+        if #query<30 then query=query..(action==136 and " " or string.char(action<126 and action-3 or action-78)) end
     elseif action>=30 and action<40 then
         local b=self.visible[action-29]
         if b then require("apps/reader/readerui"):showReader(b.path) end

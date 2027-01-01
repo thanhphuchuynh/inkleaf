@@ -1,14 +1,16 @@
 -- Shelf layout for KOReader. Must match shelf.cpp; `make test` compares both.
 -- Units are thousandths of the screen. Each node is also its own touch target.
 local M = {}
-local TEXT,BOLD,CENTER,INVERSE,COVER,BOX,HIT,WRAP = 1,2,4,8,16,32,64,128
-local EXIT,FILES,PREV,NEXT,TAB,FILTER,OPEN,SETTING = 1,2,3,4,10,20,30,50
+local TEXT,BOLD,CENTER,INVERSE,COVER,BOX,HIT,WRAP,FRAME = 1,2,4,8,16,32,64,128,256
+local EXIT,FILES,PREV,NEXT,TAB,OPEN,SHELF,SETTING = 1,2,3,4,10,30,40,50
+local SORT,SHELVES,SEARCH,GOAL,MINUTES,KEY = 20,21,22,68,90,100
+local keys = {"1234567890","qwertyuiop","asdfghjkl","zxcvbnm"}
+local goals = {10,20,30,45}
 local REVIEW,SHOW,FORGOT,GOT,BACK,STATS,KNOW,READ,LIST,WORD = 60,61,62,63,64,65,66,67,70,80
-local titles = {"@session","@session","Review done","My words","Word","Reading stats"}
+local titles = {"@session","@session","Review done","My words","Word","Reading stats","Daily goal","Shelves","Search"}
 local lists = {"To review","Learning","Learned"}
 local floor = math.floor
 local tabs = {"Home","Library","Learn","Settings"}
-local filters = {"All","EPUB","PDF","Other"}
 local stats = {"Books in library","Books opened","Active days","Reading time","Today"}
 local settings = {"Compact library","Book covers","Cover on sleep","Save words I look up","Vietnamese dictionary first","Flashcard answer","Browse files"}
 
@@ -30,7 +32,7 @@ function M.layout(s)
         label(45,y,600,h,name,19,BOLD); label(650,y,305,h,value,17,CENTER,0,slot)
         line(45,y+h-1,910); if action then target(0,y,1000,h,action) end
     end
-    local view = s.tab==2 and s.view or 0
+    local view = (s.tab==1 or s.tab==2) and s.view or 0
 
     label(45,6,470,72,view>0 and titles[view] or s.tab==0 and "InkLeaf" or tabs[s.tab+1],30,BOLD)
     label(525,6,270,72,"@status",15,CENTER)
@@ -67,12 +69,41 @@ function M.layout(s)
                 label(x,857,273,36,"@short",13,0,OPEN+i,i)
             end
         end
-    elseif s.tab==1 then
-        for i=0,3 do
-            label(i*250,85,250,72,filters[i+1],17,i==s.filter and middle or CENTER,FILTER+i)
-            if i==s.filter then line(i*250+46,156,158,5) end
+    elseif view==8 then
+        for i=0,math.min(7,s.count)-1 do
+            local y = 100+i*102
+            label(45,y,560,102,"@shelfname",19,BOLD,0,i)
+            label(620,y,335,102,"@shelfinfo",15,CENTER,0,i)
+            line(45,y+101,910)
+            target(0,y,1000,102,SHELF+i)
         end
-        if s.count==0 then label(45,375,910,80,"No books in this filter",19,CENTER) end
+        label(0,837,300,70,"‹  Prev",17,middle,PREV)
+        label(300,837,400,70,"@pages",15,CENTER)
+        label(700,837,300,70,"Next  ›",17,middle,NEXT)
+    elseif view==9 then
+        label(45,95,910,70,"@query",20,middle+FRAME)
+        if s.count==0 then label(45,290,910,80,"@empty",18,CENTER) end
+        for i=0,math.min(4,s.count)-1 do
+            local y = 176+i*90
+            label(45,y,720,90,"@title",17,BOLD,0,i)
+            label(765,y,205,90,"@short",14,CENTER,0,i)
+            line(45,y+89,910)
+            target(0,y,1000,90,OPEN+i)
+        end
+        for r,row in ipairs(keys) do
+            for i=1,#row do
+                local c = row:byte(i)
+                label(25+(r==3 and 48 or 0)+(i-1)*96,552+(r-1)*86,88,78,row:sub(i,i),20,middle+FRAME,KEY+(c>=97 and c-97 or c-22))
+            end
+        end
+        label(697,810,280,78,"Delete",17,middle+FRAME,KEY+37)
+        label(25,896,664,78,"Space",17,middle+FRAME,KEY+36)
+        label(697,896,280,78,"Clear",17,middle+FRAME,KEY+38)
+    elseif s.tab==1 then
+        label(45,85,440,72,"@shelf",17,BOLD,SHELVES)
+        label(490,85,260,72,s.sort~=0 and "By title" or "By recent",17,CENTER,SORT)
+        label(760,85,220,72,"Search",17,middle,SEARCH)
+        if s.count==0 then label(45,375,910,80,"No books here yet",19,CENTER) end
         for i=0,math.min(s.rows,s.count)-1 do
             local y,h = 172+floor(660*i/s.rows),floor(660/s.rows)
             line(45,y,910)
@@ -86,7 +117,7 @@ function M.layout(s)
         label(700,837,300,70,"Next  ›",17,middle,NEXT)
     elseif s.tab==3 then
         for i=0,6 do row(95+i*100,100,settings[i+1],"@value",i==6 and FILES or SETTING+i,i) end
-        label(45,815,910,75,"InkLeaf 0.6.1   /   KOReader",14,CENTER)
+        label(45,815,910,75,"InkLeaf 0.7   /   KOReader",14,CENTER)
     elseif view==0 then
         label(45,95,910,50,"TO REVIEW",15,BOLD)
         label(45,145,910,105,"@due",36,BOLD)
@@ -95,9 +126,9 @@ function M.layout(s)
         line(45,410,910)
         row(411,96,"My words","@saved",LIST+1)
         row(507,96,"Learned","@learned",LIST+2)
-        row(603,96,"Read today","@value",nil,4)
+        row(603,96,"Read today","@today",GOAL)
         row(699,96,"Reading stats","›",STATS)
-        label(45,815,910,75,"Hold a word in a book to save it here.",14,CENTER)
+        label(45,815,910,75,"@hint",14,CENTER)
     elseif view==1 then
         label(45,230,910,110,"@word",44,middle)
         wrap(85,390,830,340,"@sentence",22)
@@ -151,11 +182,27 @@ function M.layout(s)
         label(0,837,300,70,"‹  Prev",17,middle,PREV)
         label(300,837,400,70,"@pages",15,CENTER)
         label(700,837,300,70,"Next  ›",17,middle,NEXT)
+    elseif view==7 then
+        label(45,110,910,110,"@goal",40,middle)
+        label(45,215,910,55,"of reading a day",17,CENTER)
+        for i,v in ipairs(goals) do
+            local x,on = 45+(i-1)*232,s.goal==v
+            if on then add(x,310,214,90,0,BOX) end
+            label(x,310,214,90,tostring(v),20,middle+(on and INVERSE or FRAME),MINUTES+i-1)
+        end
+        label(45,460,910,50,"LAST 7 DAYS, IN MINUTES",15,BOLD)
+        for i=0,6 do
+            local x,met = 45+i*132,s.goal>0 and s.week[i]>=s.goal
+            if met then add(x,525,118,90,0,BOX) end
+            label(x,525,118,90,"@minutes",18,middle+(met and INVERSE or FRAME),0,i)
+            label(x,620,118,45,"@day",14,CENTER,0,i)
+        end
+        label(45,720,910,80,"@streak",22,middle)
     else
         for i=0,4 do row(125+i*114,114,stats[i+1],"@value",nil,i) end
         label(45,815,910,75,"Reading time uses saved KOReader sessions.",14,CENTER)
     end
-    if view~=0 and view~=4 and view~=6 then return nodes,n end
+    if view~=0 and view~=4 and (view<6 or view>8) then return nodes,n end
     line(0,916,1000,2)
     for i=0,3 do
         if i==s.tab then add(i*250,918,250,82,0,BOX) end
