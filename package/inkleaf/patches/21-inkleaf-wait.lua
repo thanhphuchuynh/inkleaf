@@ -17,6 +17,11 @@ if bg then
         local learn = package.loaded.inkleaf_learn
         if learn and not learn.hasCards() then learn.refresh() end
     end)
+    step("hints", function()
+        local hints = dofile(os.getenv("KO_HOME").."/hints.lua")
+        package.loaded.inkleaf_hints = hints
+        if hints.level() > 0 then hints.load() end
+    end)
     require = bg.require
     print(string.format("InkLeaf timing: KOReader loaded behind home %.0f ms%s",
         bg.now() - bg.started, bg.done and " (after the choice)" or ""))

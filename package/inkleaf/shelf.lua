@@ -12,7 +12,7 @@ local lists = {"To review","Learning","Learned"}
 local floor = math.floor
 local tabs = {"Home","Library","Learn","Settings"}
 local stats = {"Books in library","Books opened","Active days","Reading time","Today"}
-local settings = {"Compact library","Book covers","Cover on sleep","Save words I look up","Vietnamese dictionary first","Flashcard answer","Browse files"}
+local settings = {"Compact library","Book covers","Cover on sleep","Save words I look up","Vietnamese dictionary first","Flashcard answer","Vietnamese hints in books","Browse files"}
 
 -- Returns nodes indexed from 0, and their count.
 function M.layout(s)
@@ -116,8 +116,8 @@ function M.layout(s)
         label(300,837,400,70,"@pages",15,CENTER)
         label(700,837,300,70,"Next  ›",17,middle,NEXT)
     elseif s.tab==3 then
-        for i=0,6 do row(95+i*100,100,settings[i+1],"@value",i==6 and FILES or SETTING+i,i) end
-        label(45,815,910,75,"InkLeaf 0.7   /   KOReader",14,CENTER)
+        for i=0,7 do row(95+i*88,88,settings[i+1],"@value",i==7 and FILES or SETTING+i,i) end
+        label(45,815,910,75,"InkLeaf 0.8   /   KOReader",14,CENTER)
     elseif view==0 then
         label(45,95,910,50,"TO REVIEW",15,BOLD)
         label(45,145,910,105,"@due",36,BOLD)

@@ -88,6 +88,44 @@ do
     print(cases.." layouts match C++")
 end
 local library=dofile("package/inkleaf/library.lua")
+-- Hints: dictionary forms, sense by context, names, repeats and saved words.
+do
+    local hints=dofile("package/inkleaf/hints.lua")
+    os.remove(hints.cacheFile)
+    local known=hints.load()
+    for w,base in pairs{declined="decline",declines="decline",studying="study",swinging="swing",colleagues="colleague",found="find",
+        species="species",horrified="horrify",threatened="threaten",felt="feel",bigger=false,crawler=false,denser="dense",occupied="occupy",draperies="drapery"} do
+        local b=hints.base(w,known); if b and known[b].level==0 and not base then b=false end
+        assert((b or false)==base,w..": "..tostring(b))
+    end
+    local function words(text)
+        local out={}
+        for line in text:gmatch("[^|]+") do
+            local first=true
+            for w in line:gmatch("%S+") do out[#out+1]={text=w:gsub("[,.]",""),start=first,apart=w:find(",") and nil}; first=w:find("%.$")~=nil end
+        end
+        return out
+    end
+    local function run(text,level,cards)
+        local list,out=words(text),{}
+        for _,h in ipairs(hints.select(list,level or 2,cards)) do out[#out+1]=list[h[1]].text.."="..h[2] end
+        return table.concat(out," ")
+    end
+    assert(run("They decline to go")=="" and run("They decline to go",1)=="decline=suy giảm")
+    assert(run("The decline of bees",1)=="decline=sự suy giảm")
+    assert(run("My ally found an ally")=="ally=đồng minh")
+    assert(run("He met Ally and Peak. Peak times")=="Peak=đỉnh",run("He met Ally and Peak. Peak times"))
+    assert(run("The peak is high, they peak early")=="peak=đỉnh" and run("They peak early")=="peak=đạt đỉnh")
+    assert(run("cats like dogs")=="" and run("cats like dogs",1,{dogs={meaning="con chó"}})=="dogs=con chó")
+    assert(run("The peak is high",2,{peak={learned=true}})=="")
+    assert(run("Anh ấy đã đến thành phố lớn peak")=="")
+    assert(hints.short("sự tỉ mỉ, kỹ; khác")=="tỉ mỉ" and hints.short("(y học) bệnh lao")=="bệnh lao")
+    local m=hints.parse("@x /x/\n*  danh từ\n- (y học) bệnh\n- con đường, lối\n*  nội động từ\n- đi\n@Chuyên ngành\n- sai")
+    assert(m.n=="con đường" and m.v=="đi",m.n)
+    local n=0
+    for w,e in pairs(known) do for _,k in ipairs{"main","n","v","a"} do if e[k] then n=n+1; assert(hints.chars(e[k])<=22 and not e[k]:find("[:;=]"),w) end end end
+    print("Hints passed, "..n.." built-in meanings")
+end
 assert(library.title("in-search-of-the-visual-learner")=="In search of the visual learner")
 assert(library.title("Hacking- The Art (2nd ed. 2008) - Erickson.pdf-cdeKey_GMSOTPMZ")=="Hacking- The Art (2nd ed. 2008) - Erickson")
 assert(library.title("[X - X] Harry Potter&_039_s Stone{J.K.}{11} libgen")=="Harry Potter's Stone")
@@ -139,7 +177,7 @@ assert(screen.state.view==7 and painted["20 minutes"] and painted["25"]); tap(.1
 tap(.62,.35); assert(painted["30 minutes"] and painted["25 min to go today"]); tap(.38,.35)
 tap(.88,.96)
 settings.vocabulary_builder.enabled=false; settings.dicts_order={}
-for i=0,5 do tap(.7,.14+.1*i) end
+for i=0,5 do tap(.7,.139+.088*i) end
 assert(settings.inkleaf_compact and settings.inkleaf_covers==false)
 assert(settings.screensaver_type=="cover" and settings.vocabulary_builder.enabled and next(settings.dicts_order) and settings.inkleaf_english_first)
 tap(.35,.96)

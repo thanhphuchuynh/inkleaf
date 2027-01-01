@@ -118,9 +118,9 @@ int ink_layout(const InkState *s,InkNode *out,int cap) {
         d.label(300,837,400,70,"@pages",15,INK_CENTER);
         d.label(700,837,300,70,"Next  ›",17,center,INK_NEXT);
     } else if (s->tab==3) {
-        const char *settings[]={"Compact library","Book covers","Cover on sleep","Save words I look up","Vietnamese dictionary first","Flashcard answer","Browse files"};
-        for (int i=0;i<7;++i) d.row(95+i*100,100,settings[i],"@value",i==6?INK_FILES:INK_SETTING+i,i);
-        d.label(45,815,910,75,"InkLeaf 0.7   /   KOReader",14,INK_CENTER);
+        const char *settings[]={"Compact library","Book covers","Cover on sleep","Save words I look up","Vietnamese dictionary first","Flashcard answer","Vietnamese hints in books","Browse files"};
+        for (int i=0;i<8;++i) d.row(95+i*88,88,settings[i],"@value",i==7?INK_FILES:INK_SETTING+i,i);
+        d.label(45,815,910,75,"InkLeaf 0.8   /   KOReader",14,INK_CENTER);
     } else if (!view) {
         d.label(45,95,910,50,"TO REVIEW",15,INK_BOLD);
         d.label(45,145,910,105,"@due",36,INK_BOLD);

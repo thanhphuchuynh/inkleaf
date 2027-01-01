@@ -9,6 +9,8 @@
 !/package/inkleaf/patches/
 !/package/inkleaf/shelf.lua
 !/package/inkleaf/learn.lua
+!/package/inkleaf/hints.lua
+!/package/inkleaf/levels.tsv
 !/package/inkleaf/library.lua
 !/package/inkleaf/icon.png
 /build/

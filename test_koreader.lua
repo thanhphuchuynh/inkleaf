@@ -46,10 +46,26 @@ local steps = {
         assert(s.state.view == 3 and names.drill.streak == 1)
         tap(500, 900); tap(620, 950); tap(500, 450); shot("4d-words"); tap(500, 220); shot("4e-word"); tap(890, 40); tap(890, 40)
     end},
-    {1, function() tap(870, 950); for i = 0, 5 do tap(700, 140 + 100 * i) end; shot("5-settings"); for i = 0, 5 do tap(700, 140 + 100 * i) end end},
+    {1, function() tap(870, 950); for i = 0, 5 do tap(700, 139 + 88 * i) end; shot("5-settings"); for i = 0, 5 do tap(700, 139 + 88 * i) end end},
     {1, function() tap(120, 950) end},
     {1, function() tap(150, 650) end},
     {7, function() assert(reader() and reader().document.file ~= first, "second book is not open"); shot("6-second") end},
+    {1, function()
+        -- Hints on and off: line spacing follows, and the book's own value is what gets saved.
+        local h = reader().inkleaf_hints
+        assert(h, "hints are missing")
+        local config, Event, drawn = reader().document.configurable, require("ui/event"), 0
+        assert(config.line_spacing == 145 and h.own == 100 and not h.broken)
+        h:setLevel(1)
+        for page = 4, 20 do reader():handleEvent(Event:new("GotoPage", page)); UI:forceRePaint(); drawn = drawn + #h.drawn end
+        assert(drawn > 20 and not h.broken, "hints drawn: "..drawn); shot("1a-hints")
+        reader():saveSettings(); assert(reader().doc_settings:readSetting("copt_line_spacing") == 100)
+        h:setLevel(0); UI:forceRePaint(); assert(config.line_spacing == 100 and not h.drawn); shot("1b-off")
+        h:setLevel(2); assert(config.line_spacing == 145)
+        reader():handleEvent(Event:new("SetFontSize", 30)); UI:forceRePaint(); assert(not h.broken); shot("1c-large")
+        reader():handleEvent(Event:new("SetViewMode", "scroll")); UI:forceRePaint(); reader():handleEvent(Event:new("SetViewMode", "page"))
+        reader().menu:setUpdateItemTable(); assert(not h.broken)
+    end},
     {1, function() local r = reader(); r:onClose(); r:showFileManager() end},
     {3, function() print("TEST PASSED"); tap(890, 40) end},
 }

@@ -1,4 +1,4 @@
-# InkLeaf 0.7 — Kindle Basic 4
+# InkLeaf 0.8 — Kindle Basic 4
 
 A CrossInk-inspired home screen for a jailbroken Kindle Basic 4.
 
@@ -15,6 +15,9 @@ If the native screen cannot run, the KOReader shelf appears.
 - Home: continue reading, progress, three more books, cached covers
 - Library: a shelf for each folder in `documents` with finished counts, sorting by
   recent or title, search without accents, cleaned-up file names
+- Vietnamese hints above difficult words in English EPUBs, by level (B1, B2 or C1
+  and up). They are drawn over the page, so book files never change. Words you
+  saved always get one until you have learned them
 - Learn: flashcards for words you looked up, word lists, reading stats, and a
   daily reading goal with the last seven days
 - Settings: compact list, covers, cover on sleep, saving words, Vietnamese
@@ -65,3 +68,12 @@ make archive           # build/InkLeaf-Basic4.zip
 `build/fonts`. `third_party/stb_truetype.h` is public domain / MIT.
 
 None of these measure display latency or replace testing on the Kindle.
+
+## Word lists
+
+`levels.tsv` is made by `levels.py` from the CEFR-J Wordlist Version 1.5 (compiled by
+Yukio Tono, Tokyo University of Foreign Studies) and the Octanove Vocabulary Profile
+C1/C2 (CC BY-SA 4.0), both through
+[Open Language Profiles](https://github.com/openlanguageprofiles/olp-en-cefrj), plus the
+Vietnamese meanings in `glosses.txt`. `levels.tsv` is shared under CC BY-SA 4.0. An
+English-Vietnamese StarDict dictionary on the Kindle adds the remaining meanings.

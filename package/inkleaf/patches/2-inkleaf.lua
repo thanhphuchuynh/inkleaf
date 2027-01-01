@@ -374,7 +374,8 @@ function Shelf:update()
     else
         local function toggle(v) return v and "On" or "Off" end
         self.values={toggle(st.compact==1),toggle(covers()),toggle(S:readSetting("screensaver_type")=="cover"),
-            toggle(vocabulary().enabled),available() and toggle(preferred()) or "Missing",englishFirst() and "English" or "Vietnamese","›"}
+            toggle(vocabulary().enabled),available() and toggle(preferred()) or "Missing",englishFirst() and "English" or "Vietnamese",
+            ({[0]="Off","B1 and up","B2 and up","C1 and up"})[S:readSetting("inkleaf_hints") or 2],"›"}
     end
     st.count=#shown
     if tab==1 and view==8 then st.count=math.min(7,#shelves-(page-1)*7) end
@@ -575,6 +576,7 @@ function Shelf:act(action)
         v.enabled=not v.enabled
         S:saveSetting("vocabulary_builder",v)
     elseif action==54 and available() then prefer(not preferred())
+    elseif action==56 then S:saveSetting("inkleaf_hints",((S:readSetting("inkleaf_hints") or 2)+1)%4)
     elseif action==55 then S:saveSetting("inkleaf_english_first",not englishFirst())
     else return true end
     self:update()
