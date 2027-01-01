@@ -1,4 +1,4 @@
--- Run with KO_HOME=build. The real native module handles layout and hit testing.
+-- Run with KO_HOME=build. KOReader is mocked here; test_koreader.sh uses the real one.
 local home=assert(os.getenv("KO_HOME"))
 assert(home=="build")
 local path="/mnt/us/documents/"
@@ -48,6 +48,28 @@ p["ui/uimanager"]={show=function(_,s) screen=s end,close=function() screen=nil e
 p["apps/reader/readerui"]={showReader=function(_,file)
     opened=file; settings.lastfile=file; screen:onShowingReader()
 end}
+-- The Lua layout must match the C++ layout used by the native home screen.
+do
+    local ffi=require("ffi")
+    ffi.cdef(assert(io.open("shelf.h")):read("*a"))
+    local lib,lua=ffi.load("build/shelf.so"),dofile("package/inkleaf/shelf.lua")
+    local nodes,cases=ffi.new("InkNode[128]"),0
+    for tab=0,3 do for filter=0,3 do for count=0,9 do for _,rows in ipairs{4,7,9} do for flag=0,1 do
+        local pct=({0,1,68,100})[filter+1]
+        local st={tab=tab,filter=filter,page=1,pages=2,count=count,rows=rows,has_last=flag,recent=flag,compact=flag,progress={[0]=pct}}
+        local c=ffi.new("InkState",tab,filter,1,2,count,rows,flag,flag,flag)
+        c.progress[0]=pct
+        local list,n=lua.layout(st)
+        assert(n==lib.ink_layout(c,nodes,128))
+        for i=0,n-1 do
+            for _,k in ipairs{"x","y","w","h","size","style","action","slot"} do assert(list[i][k]==nodes[i][k],k) end
+            assert(list[i].text==(nodes[i].text~=nil and ffi.string(nodes[i].text) or nil))
+        end
+        for x=5,995,90 do for y=5,995,45 do assert(lua.hit(list,n,x,y)==lib.ink_hit(nodes,n,x,y)) end end
+        cases=cases+1
+    end end end end end
+    print(cases.." layouts match C++")
+end
 dofile("package/inkleaf/patches/2-inkleaf.lua")
 local function paint()
     painted={}
@@ -120,11 +142,8 @@ do
     local original=function(_,f) seen=seen+1; assert(f=="book") end
     p["apps/reader/readerui"].doShowReader=original
     ui.nextTick=function(_,fn) fn() end
-    local cdef=require("ffi").cdef
     local show=fm.showFiles
-    require("ffi").cdef=function() end  -- already declared by the first load
     dofile("package/inkleaf/patches/2-inkleaf.lua")
-    require("ffi").cdef=cdef
     fm.showFiles=show
     local rui=p["apps/reader/readerui"]
     assert(rui.doShowReader~=original)

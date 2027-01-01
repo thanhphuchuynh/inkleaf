@@ -1,5 +1,5 @@
 extern "C" {
-#include "package/inkleaf/shelf.h"
+#include "shelf.h"
 }
 
 namespace {
@@ -80,7 +80,7 @@ int ink_layout(const InkState *s,InkNode *out,int cap) {
             d.line(45,y+113,910);
             if (s->tab==3) d.target(0,y,1000,114,i==5?INK_FILES:INK_SETTING+i);
         }
-        d.label(45,815,910,75,s->tab==2?"Reading time uses saved KOReader sessions.":"InkLeaf 0.4   /   KOReader",14,INK_CENTER);
+        d.label(45,815,910,75,s->tab==2?"Reading time uses saved KOReader sessions.":"InkLeaf 0.4.1   /   KOReader",14,INK_CENTER);
     }
     d.line(0,916,1000,2);
     for (int i=0;i<4;++i) {

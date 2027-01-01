@@ -1,4 +1,4 @@
-# InkLeaf 0.4 — Kindle Basic 4
+# InkLeaf 0.4.1 — Kindle Basic 4
 
 A CrossInk-inspired home screen for a jailbroken Kindle Basic 4.
 
@@ -36,6 +36,7 @@ make sim               # clickable preview with sample books
 make test              # native layout with a mocked KOReader, plus the scanner
 make arm ZIG=zig       # cross-compile with Zig 0.13
 make test-arm          # run the ARM programs in an emulator
+./test_koreader.sh DIR BOOKS  # open books in real KOReader (Docker)
 make archive           # build/InkLeaf-Basic4.zip
 ```
 

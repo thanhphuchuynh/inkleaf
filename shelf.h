@@ -1,4 +1,4 @@
-/* Shared ABI for C++, LuaJIT and the macOS preview. Units are thousandths
+/* Shared by home.cpp, shelf.cpp and the macOS preview. Units are thousandths
    of screen width / height. Each node is also its own touch target. */
 typedef struct {
     int x, y, w, h;

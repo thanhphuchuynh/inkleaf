@@ -16,7 +16,7 @@
 #include <unistd.h>
 #include <vector>
 extern "C" {
-#include "package/inkleaf/shelf.h"
+#include "shelf.h"
 }
 #define STB_TRUETYPE_IMPLEMENTATION
 #define STBTT_STATIC

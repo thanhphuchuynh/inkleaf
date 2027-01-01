@@ -1,6 +1,6 @@
 #import <Cocoa/Cocoa.h>
 extern "C" {
-#include "package/inkleaf/shelf.h"
+#include "shelf.h"
 }
 
 // Synthetic fixtures only: running or sharing the preview never reads the Kindle.

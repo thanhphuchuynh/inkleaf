@@ -8,9 +8,7 @@ local function read(path)
     f:close()
     return data
 end
--- Fail before overriding the file manager if the native module is missing.
-ffi.cdef(assert(read(home.."/shelf.h")))
-local lib = ffi.load(home.."/shelf.so")
+local layout = dofile(home.."/shelf.lua")
 local FM = require("apps/filemanager/filemanager")
 local UI = require("ui/uimanager")
 local Device = require("device")
@@ -146,8 +144,10 @@ local function metadata(b)
     local ok,thumb=pcall(function()
         if doc.loadDocument and not doc:loadDocument(false) then return end
         local props=doc:getProps() or {}
-        if type(props.title)=="string" and props.title~="" then b.title=props.title end
-        if type(props.authors)=="string" then b.author=props.authors:gsub("%c"," ") end
+        -- Converted PDFs often carry a raw file name as their title: keep ours instead.
+        if type(props.title)=="string" and props.title:find("%S") and not props.title:find("\\",1,true)
+            and not props.title:lower():find("%.%a%a%a%a?$") then b.title=props.title end
+        if type(props.authors)=="string" and props.authors:lower()~="unknown" then b.author=props.authors:gsub("%c"," ") end
         local source=doc:getCoverPageImage()
         if not source then return end
         local scale=math.min(300/source:getWidth(),400/source:getHeight())
@@ -213,8 +213,7 @@ function Shelf:init()
         ShelfTap={Range:new{ges="tap",range=self.dimen}},
         ShelfSwipe={Range:new{ges="swipe",range=self.dimen}},
     }
-    self.state=ffi.new("InkState")
-    self.nodes=ffi.new("InkNode[128]")
+    self.state={progress={}}
     self.images,self.fetched={},{}
     self.loadNext=function()
         if active~=self or tab~=0 or not covers() then return end
@@ -282,8 +281,7 @@ function Shelf:update()
             toggle(vocabulary().enabled),available() and toggle(preferred()) or "Missing","›"}
     end
     st.count=#list
-    self.count=lib.ink_layout(st,self.nodes,128)
-    assert(self.count>0,"Invalid InkLeaf layout")
+    self.nodes,self.count=layout.layout(st)
     self:scheduleCover()
 end
 
@@ -331,7 +329,7 @@ function Shelf:paintTo(bb,x,y)
                 label(book.ext,a,b,c,d,18,6)
             end
         elseif band(n.style,1)>0 then
-            label(self:resolve(ffi.string(n.text),n.slot),a,b,c,d,n.size,n.style)
+            label(self:resolve(n.text,n.slot),a,b,c,d,n.size,n.style)
         end
     end
 end
@@ -377,7 +375,7 @@ function Shelf:onShelfSwipe(_,g)
     return self:act(g.direction=="west" and 4 or g.direction=="east" and 3 or 0)
 end
 function Shelf:onShelfTap(_,g)
-    return self:act(lib.ink_hit(self.nodes,self.count,math.floor(1000*g.pos.x/self.dimen.w),math.floor(1000*g.pos.y/self.dimen.h)))
+    return self:act(layout.hit(self.nodes,self.count,math.floor(1000*g.pos.x/self.dimen.w),math.floor(1000*g.pos.y/self.dimen.h)))
 end
 function FM:showFiles(dir,focus,selected)
     if selected or self.instance then return normal(self,dir,focus,selected) end

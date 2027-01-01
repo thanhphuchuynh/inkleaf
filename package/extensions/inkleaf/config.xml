@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <extension>
-  <information><name>InkLeaf</name><version>0.4</version><author>Local</author><id>inkleaf</id></information>
+  <information><name>InkLeaf</name><version>0.4.1</version><author>Local</author><id>inkleaf</id></information>
   <menus><menu type="json" dynamic="true">menu.json</menu></menus>
 </extension>
