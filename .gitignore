@@ -1,0 +1,8 @@
+.DS_Store
+._*
+/index-mac
+/*.zip
+/package/inkleaf/*
+!/package/inkleaf/index
+!/package/inkleaf/start.sh
+!/package/inkleaf/patches/
