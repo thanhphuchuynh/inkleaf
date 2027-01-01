@@ -54,6 +54,24 @@ static string cleanTitle(const string &name) {
         if (c != ' ' || (!out.empty() && out.back() != ' ')) out += char(c);
     }
     if (!out.empty() && out.back() == ' ') out.pop_back();
+    // "Atomic Habits by James Clear (James Clear) (books-here.com)" is "Atomic Habits".
+    auto tail = [&](char open, char close) {  // where a last " (...)" starts; 0: none
+        if (out.size() < 4 || out.back() != close) return size_t(0);
+        const size_t at = out.find_last_of(string{open, close}, out.size() - 2);
+        return at != string::npos && at > 1 && out[at] == open && out[at - 1] == ' ' ? at - 1 : size_t(0);
+    };
+    if (const size_t at = tail('[', ']')) out.erase(at);
+    if (const size_t at = tail('(', ')'))
+        if (out.find(' ', at + 1) == string::npos && out.find('.', at) != string::npos) out.erase(at);
+    if (out.size() > 4 && !out.compare(out.size() - 4, 4, " PDF")) out.erase(out.size() - 4);
+    if (const size_t at = tail('(', ')')) {
+        const string inner = out.substr(at + 2, out.size() - at - 3), rest = out.substr(0, at);
+        if (!inner.empty() && fold(rest).find(fold(inner)) != string::npos) {
+            out = rest;
+            const string whole = fold(out), by = " by " + fold(inner);
+            if (whole.size() > by.size() && !whole.compare(whole.size() - by.size(), by.size(), by) && out.size() > inner.size() + 4) out.erase(out.size() - inner.size() - 4);
+        }
+    }
     if (out.find(' ') == string::npos && out.find('-') != string::npos) {
         for (char &c : out) if (c == '-') c = ' ';
         if (out[0] >= 'a' && out[0] <= 'z') out[0] -= 32;
@@ -63,5 +81,29 @@ static string cleanTitle(const string &name) {
 
 static string shelfOf(const string &path) {
     const size_t from = sizeof "/mnt/us/documents/" - 1, slash = path.find('/', from);
-    return slash == string::npos ? "Other" : path.substr(from, slash - from);
+    if (slash == string::npos) return "Other";
+    string name = path.substr(from, slash - from);
+    if (name == "tiengviet") return "Tiếng Việt";
+    if (name == "truyen") return "Truyện";
+    for (char &c : name) if (c == '_' || (unsigned char)c < 32 || c == 127) c = ' ';
+    if (name[0] >= 'a' && name[0] <= 'z') name[0] -= 32;
+    return name;
+}
+
+// Put \3 and \4 around the first part of a title that matches, for the underline.
+static string mark(const string &title, const string &query) {
+    string word = fold(query);
+    word.erase(0, word.find_first_not_of(' '));
+    word = word.substr(0, word.find(' '));
+    if (word.empty()) return title;
+    std::vector<size_t> at;
+    for (size_t i = 0; i < title.size(); ++i) if ((title[i] & 0xC0) != 0x80) at.push_back(i);
+    at.push_back(title.size());
+    for (size_t i = 0; i + 1 < at.size(); ++i) {
+        if (fold(title.substr(at[i])).compare(0, word.size(), word) || fold(title.substr(at[i], at[i + 1] - at[i])).empty()) continue;
+        size_t j = i + 1;
+        while (j + 1 < at.size() && fold(title.substr(at[i], at[j] - at[i])).size() < word.size()) ++j;
+        return title.substr(0, at[i]) + "\3" + title.substr(at[i], at[j] - at[i]) + "\4" + title.substr(at[j]);
+    }
+    return title;
 }

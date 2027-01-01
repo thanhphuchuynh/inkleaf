@@ -35,7 +35,7 @@ static std::vector<string> split(const string &s, char by) {
 struct Study { string date; int seconds, lookups; };
 
 struct Learn {
-    static constexpr int kLearned = 6, kKnown = 8, kSession = 10;
+    static constexpr int kLearned = 6, kKnown = 8, kSession = 10, kTyped = 2;
     string root;
     std::vector<Card> cards;
     std::vector<int> queue, missed;
@@ -140,7 +140,47 @@ struct Learn {
     }
     // Only called with an index that is no longer used afterwards.
     void remove(int i) { if (review(i, "remove")) cards.erase(cards.begin() + i); }
-    string next() const { return cards.empty() ? "No saved words yet" : "Next words in " + wait(); }
+    static string lower(string s) { for (char &c : s) if (c >= 'A' && c <= 'Z') c += 32; return s; }
+    static bool letter(char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'); }
+    // The form of the word that stands in its sentence.
+    static string form(const Card &c) {
+        const size_t a = c.sentence.find('\1'), b = c.sentence.find('\2', a == string::npos ? 0 : a);
+        return a == string::npos || b == string::npos ? c.word : c.sentence.substr(a + 1, b - a - 1);
+    }
+    // Practice 0: cards, then typing for words remembered twice; 1 cards; 2 typing.
+    static bool types(const Card &c, int practice) {
+        const string f = form(c);
+        return practice != 1 && (practice == 2 || c.streak >= kTyped) && !(c.vi + c.en).empty() && !f.empty() && f.size() < 20 && std::all_of(f.begin(), f.end(), letter);
+    }
+    static bool right(const Card &c, const string &text) { return lower(text) == lower(form(c)) || lower(text) == lower(c.word); }
+    // Hide the answer where a definition uses it.
+    static string mask(const string &text, const Card &c) {
+        auto stem = [](string w) { w = lower(w); if (w.size() > 3) w.pop_back(); return w; };
+        const string a = stem(c.word), b = stem(form(c));
+        string out;
+        for (size_t i = 0; i < text.size();) {
+            size_t n = 0;
+            while (i + n < text.size() && letter(text[i + n])) ++n;
+            if (!n) { out += text[i++]; continue; }
+            const string w = text.substr(i, n), low = lower(w);
+            out += !low.compare(0, a.size(), a) || !low.compare(0, b.size(), b) ? "____" : w;
+            i += n;
+        }
+        return out;
+    }
+    static string gap(const Card &c, const string &text, int result) {
+        const string shown = "\1" + (result ? form(c) : text.empty() ? "______" : text + "_") + "\2";
+        const size_t a = c.sentence.find('\1'), b = c.sentence.find('\2', a == string::npos ? 0 : a);
+        return a == string::npos || b == string::npos ? shown : c.sentence.substr(0, a) + shown + c.sentence.substr(b + 1);
+    }
+    // A word for the sleep screen: one still being learned, if possible. Same rule as sleep.lua.
+    const Card *remember() const {
+        std::vector<const Card *> learning;
+        for (auto &c : cards) if (c.streak < kLearned && !c.sentence.empty()) learning.push_back(&c);
+        if (learning.empty()) for (auto &c : cards) learning.push_back(&c);
+        return learning.empty() ? nullptr : learning[now() / 7 % learning.size()];
+    }
+    string next() const { return cards.empty() ? "Hold a word in a book to save it here." : "Next words in " + wait(); }
     string wait() const {
         long long first = cards[0].due;
         for (auto &c : cards) first = std::min(first, c.due);

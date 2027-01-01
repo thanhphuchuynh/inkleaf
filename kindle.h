@@ -69,10 +69,30 @@ struct Screen {
         fprintf(stderr, "InkLeaf home: refresh failed: %s\n", strerror(errno));
         return false;
     }
+    std::vector<uint8_t> last;  // what the display shows
+    // Refresh only what changed: a typed letter then costs a few lines, not the whole page.
     bool show(const Canvas &c) {
-        const bool flash = partials == 0;
-        partials = (partials + 1) % 8;  // clear ghosting now and then
-        return show(c, 0, 0, w, h, flash);
+        int top = 0, bottom = h, left = 0, right = w;
+        if (last.size() == c.px.size()) {
+            auto same = [&](int r) { return !memcmp(&last[size_t(r) * w], &c.px[size_t(r) * w], w); };
+            while (top < bottom && same(top)) ++top;
+            while (bottom > top && same(bottom - 1)) --bottom;
+            if (top == bottom) return true;
+            left = w; right = 0;
+            for (int r = top; r < bottom; ++r) {
+                const uint8_t *a = &last[size_t(r) * w], *b = &c.px[size_t(r) * w];
+                for (int q = 0; q < left; ++q) if (a[q] != b[q]) left = q;
+                for (int q = w; q > right; --q) if (a[q - 1] != b[q - 1]) right = q;
+            }
+        }
+        last = c.px;
+        const bool large = (bottom - top) * 3 > h, flash = large && partials == 0;
+        if (large) partials = (partials + 1) % 8;  // clear ghosting now and then
+        if (flash) return show(c, 0, 0, w, h, true);
+        // The controller wants regions on multiples of 8.
+        left &= ~7; top &= ~7;
+        right = std::min(w, (right + 7) & ~7); bottom = std::min(h, (bottom + 7) & ~7);
+        return show(c, left, top, right - left, bottom - top, false);
     }
     ~Screen() {
         if (mem) { fastMode(false); munmap(mem, len); }
@@ -205,10 +225,8 @@ static int runKindle(App &app) {
             char event = power.read();
             if (event == 's') {
                 asleep = true;
-                c.rect(0, 0, c.w, c.h, 255);
-                if (!app.covers || app.recent.empty() || !drawCover(c, app.recent[0].cover, c.w / 8, c.h / 8, c.w * 3 / 4, c.h * 5 / 8))
-                    drawText(c, app.bold, "InkLeaf", 0, c.h / 3, c.w, c.h / 6, App::px(c, 40), INK_CENTER);
-                drawText(c, app.regular, "Sleeping", 0, c.h * 4 / 5, c.w, c.h / 10, App::px(c, 18), INK_CENTER);
+                app.learn.load();
+                app.sleepScreen(c, app.sleepWord);
                 screen.partials = 0;
                 screen.show(c);
             } else if (event == 'w') {
@@ -243,12 +261,12 @@ static int runKindle(App &app) {
         } else if (!asleep && app.action.empty() && now != clock) {
             clock = now;
             app.paint(c);
-            screen.show(c, c.w / 2, 0, c.w * 3 / 10, c.h * 78 / 1000, false);
+            screen.show(c);
         }
     }
     alarm(0);
+    app.press(c, app.last);
     app.banner(c, app.farewell());
-    const int y = c.h * 916 / 1000;
-    screen.show(c, 0, y, c.w, c.h - y, false);
+    screen.show(c);
     return app.save() ? 0 : 4;
 }

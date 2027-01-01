@@ -24,10 +24,10 @@ local normal, active = FM.showFiles, nil
 local tab, sort, page = 0,0,1
 local shelf, query, shelves = "","",{""}
 local view, list, word, session, confirm = 0,1,nil,nil,false
+local typed, result, digits = "",0,false
 local books, byPath = {},{}
 local dict = (os.getenv("STARDICT_DATA_DIR") or "data/dict").."/English-Vietnamese dictionary/en_vi.ifo"
 local function available() return lfs.attributes(dict,"mode")=="file" end
-local function preferred() return S:readSetting("dicts_order",{})[dict]==0 end
 local function prefer(enable)
     local order = S:readSetting("dicts_order",{})
     order[dict] = enable and 0 or nil
@@ -66,7 +66,7 @@ do
                     plugin.onWordLookedUp=function(this,word,title,manual)
                         if learn.quiet then return true end  -- same word, opened again in the full window
                         if not manual then learn.log(0,1) end
-                        if not manual and vocabulary().enabled and (learn.isCommon(word) or learn.seenAgain(word)) then return true end
+                        if not manual and vocabulary().enabled and (learn.isCommon(word) or word:find("^%u") and not learn.known(word) or learn.seenAgain(word)) then return true end
                         return save(this,word,title,manual)
                     end
                 end
@@ -144,7 +144,7 @@ local function stats()
     local db
     local function duration(seconds)
         local minutes=math.floor((tonumber(seconds) or 0)/60)
-        return string.format("%dh %02dm",math.floor(minutes/60),minutes%60)
+        return minutes<60 and minutes.." min" or string.format("%dh %02dm",math.floor(minutes/60),minutes%60)
     end
     local ok,err=pcall(function()
         db=require("lua-ljsqlite3/init").open(path)
@@ -187,7 +187,7 @@ local function metadata(b)
     if raw then
         local ok,m=pcall(json.decode,raw)
         if ok and type(m)=="table" then
-            b.title,b.author=m.title or b.title,m.author
+            b.title,b.author=library.tidy(m.title or b.title),m.author
             if not m.cover then return end
             local thumb=require("ui/renderimage"):renderImageFile(base..".png",false)
             if thumb then
@@ -214,7 +214,7 @@ local function metadata(b)
         local props=doc:getProps() or {}
         -- Converted PDFs often carry a raw file name as their title: keep ours instead.
         if type(props.title)=="string" and props.title:find("%S") and not props.title:find("\\",1,true)
-            and not props.title:lower():find("%.%a%a%a%a?$") then b.title=props.title end
+            and not props.title:lower():find("%.%a%a%a%a?$") then b.title=library.tidy(props.title) end
         if type(props.authors)=="string" and props.authors:lower()~="unknown" then b.author=props.authors:gsub("%c"," ") end
         local source=doc:getCoverPageImage()
         if not source then return end
@@ -293,7 +293,7 @@ package.loaded.inkleaf_export=function()
         elseif base and not b.author then
             local raw=read(base..".json")
             local ok,m=pcall(require("json").decode,raw or "")
-            if ok and type(m)=="table" then b.title,b.author=m.title or b.title,m.author end
+            if ok and type(m)=="table" then b.title,b.author=library.tidy(m.title or b.title),m.author end
         end
         local cover=base and lfs.attributes(base..".pgm") and base..".pgm" or ""
         local function clean(v) return (tostring(v or ""):gsub("%c"," ")) end
@@ -301,7 +301,7 @@ package.loaded.inkleaf_export=function()
     end
     local v=stats()
     lines[#lines+1]=table.concat({"stats",v[2],v[3],v[4],v[5],os.date("%Y-%m-%d")},"\t")
-    lines[#lines+1]="options\t"..(S:readSetting("inkleaf_compact") and 1 or 0).."\t"..(covers() and 1 or 0).."\t"..(englishFirst() and 1 or 0)
+    lines[#lines+1]="options\t0\t"..(covers() and 1 or 0).."\t"..(englishFirst() and 1 or 0).."\t"..(sleepMode()=="Word" and 1 or 0)
     local out=assert(io.open(home.."/home.state.new","wb"))
     out:write(table.concat(lines,"\n"),"\n")
     out:close()
@@ -358,13 +358,13 @@ function Shelf:update()
     st.today=(tonumber(os.date("%w"))+6)%7
     for i=0,6 do st.week[i]=i<=st.today and self:minutes(st.today-i) or 0 end
     st.chips,st.chip,st.shelved,st.confirm=0,0,0,confirm and 1 or 0
+    st.practice,st.result,st.digits,st.finished,st.pages=learn.practice(),result,digits and 1 or 0,0,1
     if tab==1 then self:makeChips() end
     st.due,st.saved=#learn.list(0,os.time()),#learn.cards
-    self.card=view==5 and word or (view==1 or view==2) and session.queue[1] or nil
+    self.card=view==5 and word or (view==1 or view==2 or view==11) and session.queue[1] or nil
     st.learned=self.card and self.card.streak>=learn.LEARNED and 1 or 0
     st.has_last=byPath[S:readSetting("lastfile")] and 1 or 0
-    st.compact=S:readSetting("inkleaf_compact") and 1 or 0
-    st.rows=(self.dimen.h>self.dimen.w and 7 or 4)+st.compact*2
+    st.rows=self.dimen.h>self.dimen.w and 7 or 4
     self.visible={}
     local shown=self.visible
     if tab==0 then
@@ -372,7 +372,6 @@ function Shelf:update()
         shown,read=homeBooks()
         self.visible=shown
         st.has_last=read>0 and 1 or 0
-        st.recent=read==4 and 1 or 0
         for i,b in ipairs(shown) do
             b.progress=progress(b)
             st.progress[i-1]=b.progress
@@ -397,10 +396,11 @@ function Shelf:update()
                 return a.order<b.order
             end)
         end
-        local rows=view==9 and 4 or view==8 and 7 or view==10 and 5 or st.rows
+        local rows=view==9 and 5 or view==8 and 8 or view==10 and 6 or st.rows
         st.pages=math.max(1,math.ceil((view==8 and #shelves or #self.filtered)/rows))
         page=view==9 and 1 or math.max(1,math.min(st.pages,page))
         st.page=page
+        if #self.filtered>0 then st.finished=math.floor(self:finished()*1000/#self.filtered) end
         if view~=8 then
             for i=(page-1)*rows+1,math.min(#self.filtered,page*rows) do shown[#shown+1]=self.filtered[i] end
         end
@@ -411,17 +411,17 @@ function Shelf:update()
             page=math.max(1,math.min(st.pages,page))
             st.page=page
         elseif view==0 or view==6 then
-            self.values=stats()
-            self.values[5]=self:minutes(0).." min"
+            local v=stats()
+            self.values={[0]=v[1],v[2],v[3],v[4],self:minutes(0).." min",[8]=self:practiceName()}
         end
     else
         local function toggle(v) return v and "On" or "Off" end
-        self.values={toggle(st.compact==1),toggle(covers()),sleepMode(),
-            toggle(vocabulary().enabled),available() and toggle(preferred()) or "Missing",englishFirst() and "English first" or "Vietnamese first",
-            ({[0]="Off","B1 and above","B2 and above","C1 and above"})[S:readSetting("inkleaf_hints_hidden") and 0 or S:readSetting("inkleaf_hints") or 2],st.goal.." min","›"}
+        self.values={[0]=self:practiceName(),toggle(covers()),sleepMode()=="Word" and "A word to remember" or sleepMode(),toggle(vocabulary().enabled),"",
+            englishFirst() and "English" or "Vietnamese",
+            ({[0]="Off","B1 and harder","B2 and harder","C1 and harder"})[S:readSetting("inkleaf_hints_hidden") and 0 or S:readSetting("inkleaf_hints") or 2],st.goal.." min",""}
     end
     st.count=#shown
-    if tab==1 and view==8 then st.count=math.min(7,#shelves-(page-1)*7) end
+    if tab==1 and view==8 then st.count=math.min(8,#shelves-(page-1)*8) end
     if tab==2 and view==4 then st.count=math.min(7,#self.words-(page-1)*7) end
     self.nodes,self.count=layout.layout(st)
     self:scheduleCover()
@@ -431,6 +431,17 @@ local function plural(n) return n..(n==1 and " word" or " words") end
 function Shelf:minutes(daysAgo)
     local day=os.date("%Y-%m-%d",dayBefore(daysAgo))
     return (self.days[day] or 0)+(learn.study[day] and math.floor(learn.study[day].seconds/60) or 0)
+end
+function Shelf:finished()
+    local n=0
+    for _,b in ipairs(self.filtered) do if b.finished then n=n+1 end end
+    return n
+end
+function Shelf:practiceName() return ({[0]="Cards and typing","Cards only","Typing only"})[learn.practice()] end
+function Shelf:nextCard()
+    typed,result="",0
+    local c=session.queue[1]
+    view=not c and 3 or learn.types(c,learn.practice()) and 11 or 1
 end
 -- "All", then the three largest shelves; the open shelf is always one of them.
 function Shelf:makeChips()
@@ -465,47 +476,51 @@ end
 function Shelf:libraryText(key,i)
     if key=="@shelftitle" then return shelf=="" and "All books" or shelf
     elseif key=="@progresslink" then return shelf.." progress  ›"
-    elseif key=="@sorted" then return sort~=0 and "Sorted by title  ›" or "Sorted by recent  ›"
+    elseif key=="@sorted" then return sort~=0 and "Sort:  Title" or "Sort:  Recent"
+    elseif key=="@books" then return #self.filtered..(#self.filtered==1 and " book" or " books")
     elseif key=="@chip" then return self.chips[i+1]=="" and "All" or self.chips[i+1] or ""
     elseif key=="@finishedof" then
-        local n=0
-        for _,b in ipairs(self.filtered) do if b.finished then n=n+1 end end
-        return n.." / "..#self.filtered
+        return self:finished().." of "..#self.filtered.." finished"
     elseif key=="@speed" then  -- self.filtered is sorted by last opened here
-        for _,b in ipairs(self.filtered) do if (b.seconds or 0)>=60 then return tostring(math.floor(b.words*60/b.seconds)) end end
-        return "–"
+        for _,b in ipairs(self.filtered) do if (b.seconds or 0)>=60 then return math.floor(b.words*60/b.seconds).." words per minute" end end
+        return ""
     elseif key=="@continue" then
         local b=self:nextBook()
         return b and (b.opened and "Continue: " or "Start: ")..b.title or "No books here yet"
-    elseif key=="@query" then return query=="" and "Type a title" or query.."_"
-    elseif key=="@empty" then return query=="" and "You can leave out accents." or "No books found" end
-    local name=shelves[(page-1)*7+i+1]
+    elseif key=="@query" then return query=="" and "Type part of a title" or query.."|"
+    elseif key=="@clear" then return query=="" and "" or "Clear"
+    elseif key=="@empty" then return query=="" and "You can leave out accents." or "No title contains “"..query.."”." end
+    local name=shelves[(page-1)*8+i+1]
     if not name then return "" end
     if key=="@shelfname" then return name=="" and "All books" or name end
     local total,done=0,0
     for _,b in ipairs(books) do if name=="" or b.shelf==name then total=total+1; if b.finished then done=done+1 end end end
     return done>0 and done.." of "..total.." finished" or total..(total==1 and " book" or " books")
 end
-local libraryKeys={["@shelftitle"]=true,["@progresslink"]=true,["@sorted"]=true,["@chip"]=true,["@finishedof"]=true,["@speed"]=true,["@continue"]=true,["@query"]=true,["@empty"]=true,["@shelfname"]=true,["@shelfinfo"]=true}
+local libraryKeys={["@shelftitle"]=true,["@progresslink"]=true,["@sorted"]=true,["@books"]=true,["@clear"]=true,["@chip"]=true,["@finishedof"]=true,["@speed"]=true,["@continue"]=true,["@query"]=true,["@empty"]=true,["@shelfname"]=true,["@shelfinfo"]=true}
 function Shelf:learnText(key,i)
     local st,now=self.state,os.time()
     local today=self:minutes(0)
-    local reached=today.." OF "..st.goal.." MIN"
-    if key=="@goalline" then return "TODAY: "..reached
-    elseif key=="@todayline" then return reached.." TODAY"
-    elseif key=="@streakline" then return self:streak()>0 and self:streak().."-DAY STREAK" or ""
+    if key=="@goalline" then return today.." of "..st.goal.." min today"
+    elseif key=="@goaltext" then return "goal "..st.goal.." min a day"
+    elseif key=="@streakline" then return self:streak()>0 and self:streak().."-day streak" or ""
+    elseif key=="@reached" then
+        local n=0
+        for d=0,st.today do if st.week[d]>=st.goal then n=n+1 end end
+        return n.." of "..(st.today+1)..(st.today>0 and " days reached" or " day reached")
+    elseif key=="@list" then return ({"Due","Learning","Known"})[i+1].." "..#learn.list(i,now)
+    elseif key=="@speedname" or key=="@speedlast" then
+        local b=byPath[S:readSetting("lastfile")]
+        if b and (b.seconds or 0)<60 then b=nil end
+        if key=="@speedname" then return b and "Speed in "..b.title or "Reading speed" end
+        return b and math.floor(b.words*60/b.seconds).." words a minute" or "Read a few pages first"
     elseif key=="@goalnum" then return tostring(st.goal)
     elseif key=="@minutes" then return i<=st.today and tostring(st.week[i]) or ""
-    elseif key=="@day" then return ("MTWTFSS"):sub(i+1,i+1)
-    elseif key=="@streak" or key=="@hint" then
-        local n=self:streak()
-        if n>0 then return "Goal reached "..(n==1 and (today>=st.goal and "today" or "yesterday") or n.." days in a row") end
-        return key=="@hint" and "Hold a word in a book to save it here." or math.max(0,st.goal-today).." min to go today"
+    elseif key=="@day" then return ("MonTueWedThuFriSatSun"):sub(i*3+1,i*3+3)
     elseif key=="@duenum" then return tostring(st.due)
     elseif key=="@duewords" then return st.due==1 and "word to" or "words to"
     elseif key=="@donewords" then return session.done==1 and "word reviewed" or "words reviewed"
-    elseif key=="@total" then return self.values[4].."   ›"
-    elseif key=="@knownof" then return #learn.list(2,now).." of "..st.saved
+    elseif key=="@total" then return tostring(self.values[3])
     elseif key=="@lookedup" then
         local n=0
         for d=0,st.today do
@@ -522,21 +537,29 @@ function Shelf:learnText(key,i)
     if key=="@review" then return plural(st.due).." to review"
     elseif key=="@due" then return st.due>0 and plural(st.due) or st.saved>0 and "All done" or "No words yet"
     elseif key=="@next" then
-        if st.saved==0 then return "No saved words yet" end
+        if st.saved==0 then return "Hold a word in a book to save it here." end
         return "Next words in "..wait()
-    elseif key=="@saved" then return st.saved.." saved   ›"
-    elseif key=="@learned" then return #learn.list(2,now).."   ›"
+    elseif key=="@saved" then return view>0 and plural(st.saved) or st.saved.." saved, "..#learn.list(2,now).." known"
+    elseif key=="@learned" then return plural(#learn.list(2,now))
     elseif key=="@session" then return (session.done+1).." of "..session.total
     elseif key=="@donenum" then return tostring(session.done)
     elseif key=="@nextready" then return st.due>0 and "now" or st.saved==0 and "–" or "in "..wait()
     elseif key=="@continueread" then
         local b=byPath[S:readSetting("lastfile")]
-        return "Continue reading"..(b and "  "..b.title or "")
+        return "Continue reading"..(b and " "..b.title or "")
     elseif key=="@first" then return tostring(session.done-session.misses)
     elseif key=="@missed" then return tostring(session.misses) end
     local c=view==4 and self.words[(page-1)*7+i+1] or self.card
     if not c then return "" end
     local en=englishFirst() and c.en~=""
+    if view==11 then
+        if key=="@sentence" then return learn.gap(c,typed,result)
+        elseif key=="@letter" then return "Show the first letter"
+        elseif key=="@verdict" then return result==1 and "Correct" or typed=="" and "This is the word." or "Not quite. Look at the spelling."
+        elseif key=="@typed" then return result==1 and "Again in "..learn.span(learn.interval(c.streak+1)) or typed~="" and "You typed: "..typed or ""
+        elseif result==0 and key=="@second" then return en and c.vi or c.vi~="" and learn.mask(c.en,c) or ""
+        elseif result==0 and key=="@main" and (en or c.vi=="") then return learn.mask(c.en,c) end
+    end
     if key=="@word" then return c.word
     elseif key=="@meaning" then return c.vi~="" and c.vi or c.en
     elseif key=="@main" then return en and c.en or c.vi~="" and c.vi or c.en~="" and c.en or "Not in the dictionaries"
@@ -544,10 +567,11 @@ function Shelf:learnText(key,i)
     elseif key=="@sound" then return c.ipa..(c.ipa~="" and c.kind~="" and "    " or "")..c.kind
     elseif key=="@sentence" then return c.sentence
     elseif key=="@book" then return c.book~="" and "From "..c.book or ""
-    elseif key=="@origincap" then return c.origin~="" and "WORD ORIGIN" or ""
+    elseif key=="@origincap" then return c.origin~="" and "Word origin" or ""
+    elseif key=="@metcap" then return c.sentence~="" and "Where you met it" or ""
     elseif key=="@origin" then return c.origin
     elseif key=="@again" then return "again in "..learn.span(learn.interval(c.streak+1))
-    elseif key=="@when" then return c.due<=now and "Next review: today" or "Next review in "..learn.span(c.due-now) end
+    elseif key=="@when" then return c.due<=now and "today" or "in "..learn.span(c.due-now) end
     return ""
 end
 function Shelf:resolve(key,i)
@@ -557,14 +581,15 @@ function Shelf:resolve(key,i)
     if key=="@review" or key=="@goalline" or key=="@streakline" or tab==2 and key~="@value" and key~="@status" and key~="@pages" then return self:learnText(key,i) end
     if key=="@title" then return b.title
     elseif key=="@author" then return b.author or b.ext
-    elseif key=="@percent" then return b.progress>0 and b.progress.."% read" or "Open book  ›"
+    elseif key=="@found" then return library.mark(b.title,query)
+    elseif key=="@mark" then return "›"
     elseif key=="@short" then return b.finished and "Finished" or (b.progress or 0)>0 and b.progress.."%" or b.opened and "Started" or "New"
     elseif key=="@where" then return b.shelf
     elseif key=="@pstate" then
         local n=savedFrom(b)
-        return (b.finished and "Done" or not b.opened and "New" or self:nextBook()==b and "Reading now" or "Started")..(n>0 and ", "..plural(n).." saved" or "")
-    elseif key=="@value" then return tostring(self.values[i+1])
-    elseif key=="@pages" then return page.." / "..self.state.pages.."   ·   "..(tab==2 and #self.words or view==8 and #shelves or #self.filtered)
+        return self:resolve("@short",i)..(n>0 and ", "..plural(n).." saved" or "")
+    elseif key=="@value" then return tostring(self.values[i])
+    elseif key=="@pages" then return page.." of "..self.state.pages
     elseif key=="@status" then
         local ok,v=pcall(function() return Device:getPowerDevice():getCapacity() end)
         return os.date("%H:%M")..(ok and tonumber(v) and "   "..v.."%" or "")
@@ -573,28 +598,45 @@ function Shelf:resolve(key,i)
 end
 function Shelf:paintTo(bb,x,y)
     local w,h=self.dimen.w,self.dimen.h
+    local function face(size,style) return Font:getFace(band(style,2)>0 and "tfont" or "cfont",size) end
     local function label(text,a,b,c,d,size,style)
-        local t=Text:new{text=text,face=Font:getFace(band(style,2)>0 and "tfont" or "cfont",size),
-            fgcolor=band(style,8)>0 and BB.COLOR_WHITE or BB.COLOR_BLACK,max_width=c}
+        local color=band(style,8)>0 and BB.COLOR_WHITE or BB.COLOR_BLACK
+        local head,part=text:match("^(.-)\3(.-)\4")  -- underlined
+        local function make(v,width) return Text:new{text=v,face=face(size,style),fgcolor=color,max_width=width} end
+        local t=make(text:gsub("[\3\4]",""),c)
         local dim=t:getSize()
-        t:paintTo(bb,a+math.floor(band(style,4)>0 and (c-dim.w)/2 or 0),b+math.floor((d-dim.h)/2))
+        local left=a+math.floor(band(style,4)>0 and (c-dim.w)/2 or band(style,512)>0 and c-dim.w or 0)
+        t:paintTo(bb,left,b+math.floor((d-dim.h)/2))
         t:free()
+        if part then
+            local from=0
+            if head~="" then local h=make(head); from=h:getSize().w; h:free() end
+            local p=make(part)
+            local wide=math.min(p:getSize().w,dim.w-from)
+            p:free()
+            if wide>0 then bb:paintRect(left+from,b+math.floor(d/2+dim.h*.36),wide,2,color) end
+        end
     end
     local function wrapped(text,a,b,c,d,size,style)
-        if text=="" then return end
         local Box=require("ui/widget/textboxwidget")
         if text:find("\1",1,true) then text=Box.PTF_HEADER..text:gsub("\1",Box.PTF_BOLD_START):gsub("\2",Box.PTF_BOLD_END) end
-        local t=Box:new{text=text,face=Font:getFace(band(style,2)>0 and "tfont" or "cfont",size),width=c,height=d,
+        local t=Box:new{text=text,face=face(size,style),width=c,height=d,alignment=band(style,4)>0 and "center" or "left",
             height_adjust=true,height_overflow_show_ellipsis=true}
         t:paintTo(bb,a,b)
+        local used=t:getSize().h
         t:free()
+        return used
     end
     bb:paintRect(x,y,w,h,BB.COLOR_WHITE)
+    local below=0  -- where a flowing node continues
     for i=0,self.count-1 do
         local n=self.nodes[i]
-        local a,b=x+math.floor(n.x*w/1000),y+math.floor(n.y*h/1000)
+        local flows=band(n.style,1024)>0
+        local a,b=x+math.floor(n.x*w/1000),y+math.floor(n.y*h/1000)+(flows and below or 0)
         local c,d=math.max(1,math.floor(n.w*w/1000)),math.max(1,math.floor(n.h*h/1000))
-        if n.style==32 then bb:paintRect(a,b,c,d,BB.COLOR_BLACK)
+        if band(n.style,32)>0 then
+            bb:paintRect(a,b,c,d,band(n.style,2048)>0 and BB.COLOR_DARK_GRAY or BB.COLOR_BLACK)
+            below=b-y+d
         elseif n.style==16 then
             local book=self.visible[n.slot+1]
             local img=covers() and self.images[book]
@@ -606,17 +648,20 @@ function Shelf:paintTo(bb,x,y)
                 if scaled~=img then scaled:free() end
             else
                 bb:paintRect(a,b,c,d,BB.COLOR_BLACK)
-                bb:paintRect(a+8,b+8,c-16,d-16,BB.COLOR_WHITE)
-                label(book.ext,a,b,c,d,18,6)
+                bb:paintRect(a+4,b+4,c-8,d-8,BB.COLOR_WHITE)
+                local pad=math.floor(w/50)
+                wrapped(book.title,a+pad,b+math.floor(d/5),c-2*pad,math.floor(d*.7),n.slot>0 and 16 or 18,6)
             end
-        elseif band(n.style,257)==257 then
-            bb:paintRect(a,b,c,d,BB.COLOR_BLACK)
-            bb:paintRect(a+3,b+3,c-6,d-6,BB.COLOR_WHITE)
-            label(self:resolve(n.text,n.slot),a,b,c,d,n.size,n.style)
-        elseif band(n.style,128)>0 then
-            wrapped(self:resolve(n.text,n.slot),a,b,c,d,n.size,n.style)
         elseif band(n.style,1)>0 then
-            label(self:resolve(n.text,n.slot),a,b,c,d,n.size,n.style)
+            if band(n.style,256)>0 then
+                bb:paintRect(a,b,c,d,BB.COLOR_BLACK)
+                bb:paintRect(a+3,b+3,c-6,d-6,BB.COLOR_WHITE)
+            end
+            local text=self:resolve(n.text,n.slot)
+            if text~="" then
+                if band(n.style,128)>0 then below=b-y+wrapped(text,a,b,c,d,n.size,n.style)
+                else label(text,a,b,c,d,n.size,n.style); below=b-y+d end
+            elseif not flows then below=b-y+d end
         end
     end
 end
@@ -652,14 +697,26 @@ function Shelf:act(action)
         shelf,page=self.chips[action-24],1
     elseif action==69 then
         if sure then learn.review(word,"remove"); view=4 end
-    elseif action>=40 and action<47 then
-        local name=shelves[(page-1)*7+action-39]
+    elseif action>=40 and action<48 then
+        local name=shelves[(page-1)*8+action-39]
         if not name then return true end
         shelf,view,page=name,0,1
     elseif action==68 then tab,view=2,7
     elseif action>=90 and action<94 then
         local out=io.open(home.."/goal","wb")
         if out then out:write(({10,20,30,45})[action-89],"\n"); out:close() end
+    elseif view==11 and action>=100 and action<139 then
+        if action==137 then typed=typed:sub(1,-2)
+        elseif action<126 and #typed<20 then typed=typed..string.char(action-3)
+        else return true end
+    elseif action==139 then digits=not digits
+    elseif action==140 then
+        if typed=="" then return true end
+        result=learn.right(self.card,typed) and 1 or 2
+    elseif action==141 then typed=learn.form(self.card):sub(1,1):lower()
+    elseif action==142 then typed,result="",2
+    elseif action==143 then learn.answer(session,result==1 and "got" or "forgot"); self:nextCard()
+    elseif action==144 or action==50 then learn.setPractice((learn.practice()+1)%3)
     elseif action==138 then query=""
     elseif action==137 then query=query:sub(1,-2)
     elseif action>=100 and action<137 then
@@ -671,13 +728,16 @@ function Shelf:act(action)
     elseif action==60 then
         session=learn.start(os.time())
         if session.total==0 then return true end
-        tab,view=2,1
+        tab=2
+        self:nextCard()
     elseif action==61 then view=2
     elseif action==62 or action==63 then
         if not session.queue[1] then return true end
         learn.answer(session,action==63 and "got" or "forgot")
-        view=session.queue[1] and 1 or 3
-    elseif action==64 then view=view==5 and 4 or 0
+        self:nextCard()
+    elseif action==64 then
+        if view==11 and result>0 then learn.answer(session,result==1 and "got" or "forgot") end  -- already checked
+        view,result=view==5 and 4 or 0,0
     elseif action==65 then view=6
     elseif action==66 then learn.review(word,"know"); view=4
     elseif action==67 then
@@ -688,7 +748,6 @@ function Shelf:act(action)
         word=self.words[(page-1)*7+action-79]
         if not word then return true end
         view=5
-    elseif action==50 then S:saveSetting("inkleaf_compact",self.state.compact==0)
     elseif action==51 then S:saveSetting("inkleaf_covers",not covers())
     elseif action==52 then
         -- Word, book cover, then whatever KOReader was set to before.
@@ -706,22 +765,43 @@ function Shelf:act(action)
         local v=vocabulary()
         v.enabled=not v.enabled
         S:saveSetting("vocabulary_builder",v)
-    elseif action==54 and available() then prefer(not preferred())
     elseif action==56 then 
         local now=S:readSetting("inkleaf_hints_hidden") and 0 or S:readSetting("inkleaf_hints") or 2
         S:saveSetting("inkleaf_hints_hidden",false)
         S:saveSetting("inkleaf_hints",(now+1)%4)
-    elseif action==55 then S:saveSetting("inkleaf_english_first",not englishFirst())
+    elseif action==55 then
+        S:saveSetting("inkleaf_english_first",not englishFirst())
+        if available() then prefer(not englishFirst()) end
     else return true end
     self:update()
-    UI:setDirty(self,"ui")
+    -- Typing changes only the part above the keys.
+    if action>=100 and action<139 then
+        local area=Geom:new{x=0,y=math.floor(self.dimen.h*.082),w=self.dimen.w,h=math.floor(self.dimen.h*.546)}
+        UI:setDirty(self,function() return "ui",area end)
+    else UI:setDirty(self,"ui") end
     return true
+end
+-- Turn the tapped button black at once when a book has to open first.
+function Shelf:press(action)
+    for i=self.count-1,0,-1 do
+        local n=self.nodes[i]
+        if n.action==action then
+            local w,h,bb=self.dimen.w,self.dimen.h,Device.screen.bb
+            local a,b=math.floor(n.x*w/1000),math.floor(n.y*h/1000)
+            local c,d=math.min(w-a,math.floor(n.w*w/1000)),math.min(h-b,math.floor(n.h*h/1000))
+            bb:invertRect(a,b,c,d)
+            Device.screen:refreshFast(a,b,c,d)
+            return
+        end
+    end
 end
 function Shelf:onShelfSwipe(_,g)
     return self:act(g.direction=="west" and 4 or g.direction=="east" and 3 or 0)
 end
 function Shelf:onShelfTap(_,g)
-    return self:act(layout.hit(self.nodes,self.count,math.floor(1000*g.pos.x/self.dimen.w),math.floor(1000*g.pos.y/self.dimen.h)))
+    local action=layout.hit(self.nodes,self.count,math.floor(1000*g.pos.x/self.dimen.w),math.floor(1000*g.pos.y/self.dimen.h))
+    if action==24 or action==67 or action>=30 and action<40 then pcall(self.press,self,action) end
+    return self:act(action)
 end
 function FM:showFiles(dir,focus,selected)
     if selected or self.instance then return normal(self,dir,focus,selected) end

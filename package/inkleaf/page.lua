@@ -4,7 +4,7 @@ local M = {}
 local home = os.getenv("KO_HOME")
 local UI, Screen, Event = require("ui/uimanager"), require("device").screen, require("ui/event")
 local Text, Font, BB = require("ui/widget/textwidget"), require("ui/font"), require("ffi/blitbuffer")
-M.HEIGHT = 38
+M.HEIGHT = 42
 
 local function patchFooter()
     local F = require("apps/reader/modules/readerfooter")
@@ -29,16 +29,16 @@ local function patchFooter()
         local top, side = y + Screen:getHeight() - h, math.floor(w * .045)
         bb:paintRect(x, top, w, h, BB.COLOR_WHITE)
         local function label(text, place)
-            local t = Text:new{text = text, face = Font:getFace("cfont", 14), padding = 0}
+            local t = Text:new{text = text, face = Font:getFace("cfont", 16), padding = 0}
             local s = t:getSize()
             local at = place == 1 and side or place == 2 and math.floor((w - s.w) / 2) or w - side - s.w
             t:paintTo(bb, x + at, top + math.floor((h - s.h) / 2))
             t:free()
         end
         label("‹  Home", 1)
-        if tonumber(self.pageno) and tonumber(self.pages) then label("Page "..self.pageno.." of "..self.pages, 2) end
+        if tonumber(self.pageno) and tonumber(self.pages) then label("Page "..self.pageno.." of "..self.pages.."   ·   "..os.date("%H:%M"), 2) end
         local hints = self.ui.inkleaf_hints
-        if hints and hints:english() then label("Word hints: "..(hints:visible() and "on" or "off"), 3) end
+        if hints and hints:english() then label("Hints: "..(hints:visible() and "on" or "off"), 3) end
     end
     function F:_updateFooterText(force, full)
         if not self.inkleaf then return update(self, force, full) end

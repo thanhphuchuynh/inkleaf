@@ -1,19 +1,17 @@
 -- Shelf layout for KOReader. Must match shelf.cpp; `make test` compares both.
 -- Units are thousandths of the screen. Each node is also its own touch target.
 local M = {}
-local TEXT,BOLD,CENTER,INVERSE,COVER,BOX,HIT,WRAP,FRAME = 1,2,4,8,16,32,64,128,256
+local TEXT,BOLD,CENTER,INVERSE,COVER,BOX,HIT,WRAP,FRAME,RIGHT,FLOW,GREY = 1,2,4,8,16,32,64,128,256,512,1024,2048
 local EXIT,FILES,PREV,NEXT,TAB,OPEN,SHELF,SETTING = 1,2,3,4,10,30,40,50
 local SORT,SHELVES,SEARCH,PROGRESS,CONTINUE,CHIP,GOAL,REMOVE,MINUTES,KEY = 20,21,22,23,24,25,68,69,90,100
-local keys = {"1234567890","qwertyuiop","asdfghjkl","zxcvbnm"}
-local goals = {10,20,30,45}
 local REVIEW,SHOW,FORGOT,GOT,BACK,STATS,KNOW,READ,LIST,WORD = 60,61,62,63,64,65,66,67,70,80
-local titles = {"@session","@session","Review done","My words","Word","Reading stats","Daily goal","Shelves","Search","@shelftitle"}
-local lists = {"Due","Learning","Known"}
-local floor = math.floor
+local SPACE,DELETE,CLEAR,LAYER,CHECK,LETTER,UNKNOWN,NEXTCARD,PRACTICE = 136,137,138,139,140,141,142,143,144
+local goals = {10,20,30,45}
+local titles = {"@session","@session","Review done","My words","Word","Reading stats","Daily goal","Shelves","Search","@shelftitle","@session"}
 local tabs = {"Home","Library","Learn","Settings"}
-local stats = {"Today","Total reading time","Active days","Books opened"}
-local settings = {{4,"Vietnamese dictionary first"},{3,"Save words I look up"},{5,"Flashcard answer"},{7,"Daily goal"},{6,"Word hints in books"},
-    {2,"Sleep screen"},{0,"Compact list"},{1,"Book covers"},{8,"Browse files"}}
+local settings = {{6,"Words above difficult words"},{3,"Save words I look up"},{0,"Practice"},{5,"Show first"},{7,"Daily goal"},
+    {2,"Sleep screen"},{1,"Book covers"},{8,"Browse files"}}
+local floor,min,max = math.floor,math.min,math.max
 
 -- Returns nodes indexed from 0, and their count.
 function M.layout(s)
@@ -22,239 +20,275 @@ function M.layout(s)
         nodes[n] = {x=x,y=y,w=w,h=h,size=size,style=style,action=action or 0,slot=slot or 0,text=text}
         n = n+1
     end
+    local middle = CENTER+BOLD
     local function line(x,y,w,h) add(x,y,w,h or 1,0,BOX) end
     local function label(x,y,w,h,text,size,flags,action,slot) add(x,y,w,h,size,TEXT+(flags or 0),action,slot,text) end
+    local function wrap(gap,h,text,size,flags) label(45,gap,910,h,text,size,(flags or 0)+WRAP+FLOW) end
+    local function flow(gap,h,text,size,flags) label(45,gap,910,h,text,size,(flags or 0)+FLOW) end
+    local function button(x,y,w,h,text,action) add(x,y,w,h,0,BOX); label(x,y,w,h,text,20,middle+INVERSE,action) end
+    local function framed(x,y,w,h,text,action,size) label(x,y,w,h,text,size or 20,middle+FRAME,action) end
     local function target(x,y,w,h,action) add(x,y,w,h,0,HIT,action) end
     local function book(x,y,w,h,i) add(x,y,w,h,0,COVER,OPEN+i,i) end
-    local middle = CENTER+BOLD
-    local function wrap(x,y,w,h,text,size,flags) label(x,y,w,h,text,size,(flags or 0)+WRAP) end
-    local function button(x,y,w,h,text,action) add(x,y,w,h,0,BOX); label(x,y,w,h,text,20,middle+INVERSE,action) end
+    -- Only rows that open something get the mark on the right.
     local function row(y,h,name,value,action,slot)
-        label(45,y,600,h,name,19,BOLD); label(650,y,305,h,value,17,CENTER,0,slot)
+        label(45,y,490,h,name,18,BOLD,0,slot); label(540,y,action and 375 or 415,h,value,17,RIGHT,0,slot)
+        if action then label(920,y,35,h,"›",19,RIGHT) end
         line(45,y+h-1,910); if action then target(0,y,1000,h,action) end
     end
-    local function framed(x,y,w,h,text,action) label(x,y,w,h,text,20,middle+FRAME,action) end
-    local function pages()
-        label(0,837,300,70,"‹  Prev",17,middle,PREV)
-        label(300,837,400,70,"@pages",15,CENTER)
-        label(700,837,300,70,"Next  ›",17,middle,NEXT)
+    local function bar(y,thousandths)
+        label(45,y,910,14,"",1,FRAME)
+        if thousandths>0 then line(45,y,thousandths<1000 and floor(910*thousandths/1000) or 910,14) end
     end
+    local function pages(rule)
+        if s.pages<2 then return end
+        if rule then line(45,833,910) end
+        label(0,836,300,78,"‹  Previous",17,middle,PREV)
+        label(300,836,400,78,"@pages",16,CENTER)
+        label(700,836,300,78,"Next  ›",17,middle,NEXT)
+    end
+    -- Minutes per day; dark columns reached the goal.
     local function week(y)
-        label(45,y,450,45,"THIS WEEK",15,BOLD)
+        local top = max(s.goal,1)
+        for i=0,6 do top = max(top,s.week[i]) end
         for i=0,6 do
-            local x,met = 45+i*132,s.goal>0 and s.week[i]>=s.goal
-            if met then add(x,y+50,118,80,0,BOX) end
-            label(x,y+50,118,80,"@minutes",18,middle+(met and INVERSE or FRAME),0,i)
-            label(x,y+132,118,36,"@day",14,CENTER+(i==s.today and BOLD or 0),0,i)
+            local x,m = 45+i*132,s.week[i]
+            local h = m>0 and 3+floor(m*85/top) or 0
+            label(x,y,118,32,"@minutes",16,CENTER,0,i)
+            if h>0 then add(x+8,y+122-h,102,h,0,BOX+(m>=s.goal and 0 or GREY)) end
+            line(x,y+122,118,2)
+            label(x,y+128,118,36,"@day",16,CENTER+(i==s.today and BOLD or 0),0,i)
         end
     end
+    -- Letters in three rows; the top row can show numbers. The last row depends on the screen.
+    local function keyboard(digits)
+        line(0,629,1000,2)
+        for r,keys in ipairs{digits and "1234567890" or "qwertyuiop","asdfghjkl","zxcvbnm"} do
+            for i=1,#keys do
+                local c = keys:byte(i)
+                framed((r==1 and 28 or 75)+(i-1)*95,640+(r-1)*84,88,77,keys:sub(i,i),KEY+(c>=97 and c-97 or c-22))
+            end
+        end
+        framed(740,808,232,77,"Delete",DELETE,17)
+    end
     local view = (s.tab==1 or s.tab==2) and s.view or 0
+    local corner = view>0 or s.tab<2
 
-    label(45,6,470,72,view>0 and titles[view] or s.tab==0 and "InkLeaf" or tabs[s.tab+1],30,BOLD)
-    label(525,6,270,72,"@status",15,CENTER)
-    if view>0 then label(790,6,200,72,view<3 and "Stop" or "‹  Back",18,middle,BACK)
-    elseif s.tab==1 then label(790,6,200,72,"Search",18,middle,SEARCH)
-    else label(810,6,170,72,"Exit",18,middle,EXIT) end
-    line(45,79,910,3)
+    label(45,6,470,72,view>0 and titles[view] or s.tab==0 and "InkLeaf" or tabs[s.tab+1],27,BOLD)
+    label(525,6,corner and 270 or 430,72,"@status",16,corner and CENTER or RIGHT)
+    if view>0 then label(795,0,205,80,(view<3 or view==11) and "Stop" or "‹  Back",18,middle,BACK)
+    elseif s.tab==1 then label(795,0,205,80,"Search",18,middle,SEARCH)
+    elseif s.tab==0 then label(795,0,205,80,"Exit",18,middle,EXIT) end
+    line(0,80,1000,2)
     if s.tab==0 then
         if s.count==0 then
             label(45,300,910,100,"No supported books found",22,middle)
             label(45,410,910,90,"Browse files",20,middle,FILES)
         else
-            label(45,94,900,59,s.has_last~=0 and "CONTINUE READING" or "FROM YOUR LIBRARY",15,BOLD)
-            book(45,167,267,266,0)
-            label(355,167,590,86,"@title",25,BOLD)
-            label(355,250,590,55,"@author",17)
-            label(355,318,590,46,"@percent",15,BOLD)
-            line(355,376,570,2)
+            book(45,101,246,251,0)
+            label(328,98,627,66,"@title",29,BOLD)
+            label(328,164,627,46,"@author",18)
+            label(328,277,430,46,s.has_last~=0 and "Continue reading" or "Start reading",18,BOLD)
+            label(760,277,195,46,"@short",18,RIGHT)
             local p = s.progress[0] or 0
-            if p>0 and p<=100 then line(355,371,floor(570*p/100),11) end
-            target(30,145,940,310,OPEN)
-            local shift = s.due>0 and 75 or 0
+            label(328,332,627,14,"",1,FRAME)
+            if p>0 then line(328,332,p<100 and floor(627*p/100) or 627,14) end
+            target(0,84,1000,284,OPEN)
+            local up = s.due>0 and 0 or 112
             if s.due>0 then
-                add(45,466,910,70,0,BOX)
-                label(75,466,560,70,"@review",18,BOLD+INVERSE)
-                label(700,466,240,70,"Start  ›",18,middle+INVERSE)
-                target(45,466,910,70,REVIEW)
-            else line(45,466,910) end
-            label(45,473+shift,500,45,"@goalline",14,BOLD)
-            label(600,473+shift,355,45,"@streakline",14,middle)
-            line(45,527+shift,910,2)
-            local done = s.goal>0 and s.today>=0 and s.today<7 and floor(s.week[s.today]*910/s.goal) or 0
-            if done>0 then line(45,522+shift,math.min(done,910),11) end
-            target(0,470+shift,1000,74,GOAL)
-            for i=1,math.min(3,s.count-1) do
-                local x = 45+(i-1)*320
-                book(x,557+shift,265,246-shift,i)
-                label(x,806,273,55,"@title",15,BOLD,OPEN+i,i)
-                label(x,857,273,36,"@short",13,0,OPEN+i,i)
+                add(45,376,910,94,0,BOX)
+                label(75,376,560,94,"@review",20,BOLD+INVERSE)
+                label(655,376,270,94,"Start  ›",20,RIGHT+BOLD+INVERSE)
+                target(45,376,910,94,REVIEW)
+            end
+            label(45,490-up,500,42,"@goalline",18)
+            label(560,490-up,395,42,"@streakline",18,RIGHT)
+            bar(537-up,s.goal>0 and s.today>=0 and s.today<7 and floor(s.week[s.today]*1000/s.goal) or 0)
+            target(0,478-up,1000,84,GOAL)
+            for i=1,min(3,s.count-1) do
+                local x = 45+(i-1)*315
+                book(x,580-up,280,204+up,i)
+                label(x,790,280,42,"@title",17,BOLD,OPEN+i,i)
+                label(x,832,280,40,"@short",16,0,OPEN+i,i)
             end
         end
     elseif view==8 then
-        for i=0,math.min(7,s.count)-1 do
-            local y = 100+i*102
-            label(45,y,560,102,"@shelfname",19,BOLD,0,i)
-            label(620,y,335,102,"@shelfinfo",15,CENTER,0,i)
-            line(45,y+101,910)
-            target(0,y,1000,102,SHELF+i)
-        end
+        for i=0,min(8,s.count)-1 do row(88+i*92,92,"@shelfname","@shelfinfo",SHELF+i,i) end
         pages()
     elseif view==10 then
-        label(45,92,440,85,"@finishedof",36,BOLD)
-        label(45,172,440,42,"finished",15)
-        label(515,92,440,85,"@speed",36,BOLD)
-        label(515,172,440,42,"words per minute, last read",15)
-        button(45,232,910,82,"@continue",CONTINUE)
-        for i=0,math.min(5,s.count)-1 do
-            local y = 328+i*101
-            label(45,y+10,720,50,"@title",18,BOLD,0,i)
-            label(45,y+56,720,36,"@pstate",13,0,0,i)
-            label(795,y,175,101,"@short",14,CENTER,0,i)
-            line(45,y+100,910)
-            target(0,y,1000,101,OPEN+i)
+        label(45,96,440,46,"@finishedof",18)
+        label(490,96,465,46,"@speed",18,RIGHT)
+        bar(148,s.finished)
+        button(45,182,910,94,"@continue",CONTINUE)
+        for i=0,min(6,s.count)-1 do
+            local y = 284+i*91
+            label(45,y+4,730,50,"@title",18,BOLD,0,i)
+            label(45,y+50,730,36,"@pstate",16,0,0,i)
+            label(780,y,175,91,"@mark",17,RIGHT,0,i)
+            line(45,y+90,910)
+            target(0,y,1000,91,OPEN+i)
         end
         pages()
     elseif view==9 then
-        label(45,95,910,70,"@query",20,middle+FRAME)
+        label(45,96,910,77,"",1,FRAME)
+        label(70,96,700,77,"@query",21,BOLD)
+        label(790,90,165,90,"@clear",17,middle,CLEAR)
         if s.count==0 then label(45,290,910,80,"@empty",18,CENTER) end
-        for i=0,math.min(4,s.count)-1 do
-            local y = 176+i*90
-            label(45,y,720,90,"@title",17,BOLD,0,i)
-            label(765,y,205,90,"@short",14,CENTER,0,i)
-            line(45,y+89,910)
-            target(0,y,1000,90,OPEN+i)
+        for i=0,min(5,s.count)-1 do
+            local y = 178+i*89
+            label(45,y,640,89,"@found",18,BOLD,0,i)
+            label(695,y,260,89,"@where",16,RIGHT,0,i)
+            line(45,y+88,910)
+            target(0,y,1000,89,OPEN+i)
         end
-        for r,row in ipairs(keys) do
-            for i=1,#row do
-                local c = row:byte(i)
-                label(25+(r==3 and 48 or 0)+(i-1)*96,552+(r-1)*86,88,78,row:sub(i,i),20,middle+FRAME,KEY+(c>=97 and c-97 or c-22))
-            end
-        end
-        label(697,810,280,78,"Delete",17,middle+FRAME,KEY+37)
-        label(25,896,664,78,"Space",17,middle+FRAME,KEY+36)
-        label(697,896,280,78,"Clear",17,middle+FRAME,KEY+38)
+        keyboard(s.digits~=0)
+        framed(28,892,232,77,s.digits~=0 and "ABC" or "123",LAYER,17)
+        framed(268,892,704,77,"Space",SPACE,17)
     elseif s.tab==1 then
-        for i=0,math.min(4,s.chips)-1 do
-            label(45+i*228,84,226,60,"@chip",16,i==s.chip and middle or CENTER,CHIP+i,i)
-            if i==s.chip then line(75+i*228,142,166,5) end
+        for i=0,min(4,s.chips)-1 do
+            label(45+i*182,84,178,77,"@chip",17,i==s.chip and middle or CENTER,CHIP+i,i)
+            if i==s.chip then line(55+i*182,155,158,6) end
         end
         local one = s.shelved~=0
-        label(45,150,450,52,"@sorted",14,0,SORT)
-        label(500,150,455,52,one and "@progresslink" or "All shelves  ›",14,middle,one and PROGRESS or SHELVES)
-        if s.count==0 then label(45,375,910,80,"No books here yet",19,CENTER) end
-        for i=0,math.min(s.rows,s.count)-1 do
-            local y,h = 205+floor(628*i/s.rows),floor(628/s.rows)
-            line(45,y,910)
-            label(45,y,one and 735 or 560,h,"@title",s.compact~=0 and 16 or 18,BOLD,0,i)
-            if not one then label(615,y,180,h,"@where",13,CENTER,0,i) end
-            label(795,y,175,h,"@short",14,CENTER,0,i)
+        label(773,84,227,77,"More  ›",17,CENTER,SHELVES)
+        label(45,164,440,72,"@sorted",17,0,SORT)
+        label(490,164,465,72,one and "@progresslink" or "@books",17,RIGHT+(one and BOLD or 0),one and PROGRESS or 0)
+        line(45,236,910)
+        if s.count==0 then
+            label(45,375,910,60,"No books here yet",20,middle)
+            label(45,435,910,60,"Copy books into this folder on the Kindle.",17,CENTER)
+        end
+        for i=0,min(s.rows,s.count)-1 do
+            local y,h = 237+floor(595*i/s.rows),floor(595/s.rows)
+            if i>0 then line(45,y,910) end
+            label(45,y,one and 730 or 555,h,"@title",18,BOLD,0,i)
+            if not one then label(610,y,200,h,"@where",16,0,0,i) end
+            label(810,y,145,h,"@short",17,RIGHT,0,i)
             target(0,y,1000,h,OPEN+i)
         end
-        line(45,833,910)
-        pages()
+        pages(true)
     elseif s.tab==3 then
-        label(45,86,910,38,"LEARNING",14,BOLD)
-        label(45,576,910,38,"LIBRARY",14,BOLD)
-        for i=0,8 do
+        label(45,92,910,46,"Learning",17,BOLD)
+        label(45,562,910,50,"Kindle",17,BOLD)
+        for i=0,7 do
             local id,name = settings[i+1][1],settings[i+1][2]
-            row(i<6 and 124+i*74 or 614+(i-6)*74,74,name,"@value",id==7 and GOAL or id==8 and FILES or SETTING+id,id)
+            row(i<5 and 138+i*84 or 612+(i-5)*84,84,name,"@value",id==7 and GOAL or id==8 and FILES or SETTING+id,id)
         end
-        label(45,848,910,50,"InkLeaf 0.9   /   KOReader",13,CENTER)
+        label(45,868,910,42,"InkLeaf 0.10",16,CENTER)
     elseif view==0 then
         if s.due>0 then
-            label(45,92,180,112,"@duenum",54,BOLD)
-            label(235,102,600,46,"@duewords",19)
-            label(235,148,600,46,"review today",19)
-            button(45,215,910,90,"Start review",REVIEW)
+            label(45,96,190,104,"@duenum",64,middle)
+            label(255,102,700,46,"@duewords",21)
+            label(255,148,700,46,"review today",21)
+            button(45,212,910,94,"Start review",REVIEW)
         else
-            label(45,92,910,112,"@due",36,BOLD)
-            label(45,215,910,90,"@next",18)
+            label(45,110,910,90,"@due",34,BOLD)
+            label(45,206,910,70,"@next",18)
+            line(45,305,910)
         end
-        line(45,320,910)
-        row(321,78,"My words","@saved",LIST+1)
-        row(399,78,"Words learned","@learned",LIST+2)
-        row(477,78,"Reading stats","@total",STATS)
-        week(572)
-        label(500,572,455,45,"@todayline",14,middle)
-        label(45,757,910,66,"Change daily goal  ›",17,middle,GOAL)
-        label(45,835,910,60,"@hint",14,CENTER)
+        row(307,84,"Practice","@value",PRACTICE,8)
+        row(391,84,"My words","@saved",LIST+1)
+        row(475,84,"Reading stats","@total",STATS)
+        label(45,576,450,48,"This week",18,BOLD)
+        label(500,576,455,48,"@goaltext",17,RIGHT)
+        week(630)
+        label(45,815,910,86,"Change daily goal  ›",18,middle,GOAL)
     elseif view==1 then
-        label(45,230,910,110,"@word",44,middle)
-        wrap(85,390,830,340,"@sentence",22)
-        label(45,750,910,50,"@book",14,CENTER)
-        button(45,850,910,115,"Show meaning",SHOW)
+        label(45,255,910,110,"@word",48,middle)
+        label(85,30,830,305,"@sentence",23,WRAP+FLOW+CENTER)
+        label(45,10,910,44,"@book",16,CENTER+FLOW)
+        button(45,850,910,119,"Show meaning",SHOW)
     elseif view==2 then
-        label(45,92,910,85,"@word",34,BOLD)
-        label(45,175,910,48,"@sound",15)
-        line(45,232,910,2)
-        wrap(45,248,910,200,"@main",25,BOLD)
-        wrap(45,455,910,125,"@second",18)
-        line(45,590,910)
-        wrap(45,605,910,165,"@sentence",18)
-        label(45,775,910,45,"@book",14)
-        line(45,850,440,3); line(45,962,440,3); line(45,850,4,115); line(481,850,4,115)
-        label(45,858,440,62,"Forgot",20,middle)
-        label(45,910,440,42,"again in this review",13,CENTER)
-        target(45,850,440,115,FORGOT)
-        add(515,850,440,115,0,BOX)
-        label(515,858,440,62,"Got it",20,middle+INVERSE)
-        label(515,910,440,42,"@again",13,CENTER+INVERSE)
-        target(515,850,440,115,GOT)
+        label(45,92,910,76,"@word",35,BOLD)
+        label(45,168,910,44,"@sound",16)
+        line(45,222,910,2)
+        wrap(16,158,"@main",29,BOLD)
+        wrap(10,146,"@second",20)
+        wrap(24,154,"@sentence",21)
+        flow(8,42,"@book",16)
+        label(45,850,440,119,"",1,FRAME)
+        label(45,860,440,62,"Forgot",20,middle)
+        label(45,914,440,42,"again in this review",16,CENTER)
+        target(45,850,440,119,FORGOT)
+        add(515,850,440,119,0,BOX)
+        label(515,860,440,62,"Got it",20,middle+INVERSE)
+        label(515,914,440,42,"@again",16,CENTER+INVERSE)
+        target(515,850,440,119,GOT)
+    elseif view==11 then
+        wrap(16,106,"@main",29,BOLD)
+        wrap(8,103,"@second",19)
+        wrap(22,174,"@sentence",24)
+        if s.result~=0 then
+            flow(34,54,"@verdict",22,BOLD)
+            flow(2,46,"@typed",18)
+            flow(2,44,"@sound",16)
+            button(45,850,910,119,"Next",NEXTCARD)
+        else
+            label(45,546,450,80,"@letter",18,0,LETTER)
+            label(600,546,355,80,"I don’t know",18,RIGHT+BOLD,UNKNOWN)
+            keyboard(false)
+            button(28,892,944,77,"Check",CHECK)
+        end
     elseif view==5 then
-        label(45,88,910,76,"@word",32,BOLD)
-        label(45,160,910,42,"@sound",15)
-        wrap(45,208,910,125,"@main",21,BOLD)
-        wrap(45,336,910,88,"@second",16)
-        label(45,430,910,38,"WHERE YOU MET IT",14,BOLD)
-        wrap(45,470,910,125,"@sentence",17)
-        label(45,597,910,36,"@book",13)
-        label(45,645,910,38,"@origincap",14,BOLD)
-        wrap(45,685,910,125,"@origin",15)
-        label(45,818,910,42,"@when",15,BOLD)
-        if s.confirm~=0 then button(45,875,440,90,"Tap again to remove",REMOVE)
-        else framed(45,875,440,90,"Remove",REMOVE) end
-        if s.learned==0 then button(515,875,440,90,"I know this word",KNOW) end
+        label(45,88,910,72,"@word",34,BOLD)
+        label(45,160,910,42,"@sound",16)
+        wrap(12,100,"@main",27,BOLD)
+        wrap(6,99,"@second",18)
+        flow(20,40,"@metcap",17,BOLD)
+        wrap(0,99,"@sentence",18)
+        flow(2,40,"@book",16)
+        flow(16,40,"@origincap",17,BOLD)
+        wrap(0,94,"@origin",17)
+        label(45,795,490,62,"Next review",18,BOLD)
+        label(540,795,415,62,"@when",17,RIGHT)
+        local sure,whole = s.confirm~=0,s.learned~=0 and 910 or 440
+        if sure then button(45,868,whole,90,"Tap again to remove",REMOVE)
+        else framed(45,868,whole,90,"Remove",REMOVE) end
+        if s.learned==0 then (sure and framed or button)(515,868,440,90,"I know this word",KNOW) end
     elseif view==3 then
-        label(45,130,910,120,"@donenum",54,middle)
-        label(45,245,910,55,"@donewords",19,CENTER)
-        line(45,350,910)
-        row(351,100,"Remembered first time","@first")
-        row(451,100,"Forgot at least once","@missed")
-        row(551,100,"Next words ready","@nextready")
-        if s.has_last~=0 then button(45,735,910,95,"@continueread",READ) end
-        label(s.due>0 and 45 or 272,855,455,100,"Home",20,middle,TAB)
-        if s.due>0 then label(500,855,455,100,"Review more  ›",20,middle,REVIEW) end
+        label(45,150,910,110,"@donenum",64,middle)
+        label(45,262,910,55,"@donewords",21,CENTER)
+        line(45,370,910)
+        row(371,88,"Right first time","@first")
+        row(459,88,"To practise again","@missed")
+        row(547,88,"Next review","@nextready")
+        if s.has_last~=0 then button(45,760,910,94,"@continueread",READ) end
+        label(s.due>0 and 45 or 272,866,455,100,"Home",20,middle,TAB)
+        if s.due>0 then label(500,866,455,100,"Review more  ›",20,middle,REVIEW) end
     elseif view==4 then
         for i=0,2 do
-            label(i*333,85,333,72,lists[i+1],17,i==s.list and middle or CENTER,LIST+i)
-            if i==s.list then line(i*333+70,156,193,5) end
+            label(i*333,84,333,77,"@list",18,i==s.list and middle or CENTER,LIST+i,i)
+            if i==s.list then line(i*333+45,155,243,6) end
         end
         if s.count==0 then label(45,375,910,80,"No words here yet",19,CENTER) end
-        for i=0,math.min(7,s.count)-1 do
-            local y = 172+i*94
-            line(45,y,910)
-            label(45,y+8,840,48,"@word",18,BOLD,0,i)
-            label(45,y+52,840,36,"@meaning",13,0,0,i)
-            label(890,y,65,94,"›",19,CENTER,0,i)
-            target(0,y,1000,94,WORD+i)
+        for i=0,min(7,s.count)-1 do
+            local y = 166+i*95
+            if i>0 then line(45,y,910) end
+            label(45,y+6,850,46,"@word",19,BOLD,0,i)
+            label(45,y+50,850,40,"@meaning",17,0,0,i)
+            label(900,y,55,95,"›",19,RIGHT,0,i)
+            target(0,y,1000,95,WORD+i)
         end
-        line(45,833,910)
-        pages()
+        pages(true)
     elseif view==7 then
-        label(45,110,910,120,"@goalnum",54,middle)
-        label(45,225,910,55,"minutes of reading a day",18,CENTER)
+        label(45,120,910,110,"@goalnum",64,middle)
+        label(45,232,910,50,"minutes a day",21,CENTER)
         for i,v in ipairs(goals) do
-            local x,on = 45+(i-1)*232,s.goal==v
-            if on then add(x,310,214,90,0,BOX) end
-            label(x,310,214,90,tostring(v),20,middle+(on and INVERSE or FRAME),MINUTES+i-1)
+            (s.goal==v and button or framed)(45+(i-1)*232,320,214,90,tostring(v),MINUTES+i-1)
         end
-        week(460)
-        label(45,720,910,80,"@streak",20,middle)
-        label(45,810,910,60,"Reviewing words counts as reading time.",15,CENTER)
+        label(45,470,450,48,"This week",18,BOLD)
+        label(500,470,455,48,"@reached",17,RIGHT)
+        week(524)
+        wrap(24,140,"A dark bar means you reached your goal. Reading and reviewing both count.",18)
     else
-        for i=0,3 do row(100+i*110,110,stats[i+1],"@value",nil,4-i) end
-        row(540,110,"Words looked up this week","@lookedup")
-        row(650,110,"Words learned","@knownof")
+        label(45,92,910,46,"Reading",17,BOLD)
+        row(138,84,"Today","@value",nil,4)
+        row(222,84,"Total","@value",nil,3)
+        row(306,84,"Days with reading","@value",nil,2)
+        row(390,84,"@speedname","@speedlast")
+        label(45,492,910,50,"Words",17,BOLD)
+        row(542,84,"Looked up this week","@lookedup")
+        row(626,84,"Saved","@saved",LIST+1)
+        row(710,84,"Known","@learned",LIST+2)
     end
     if view~=0 and view~=4 and view~=10 and (view<6 or view>8) then return nodes,n end
     line(0,916,1000,2)

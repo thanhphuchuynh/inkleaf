@@ -3,6 +3,7 @@ extern "C" {
 }
 
 namespace {
+constexpr int center=INK_CENTER|INK_BOLD;
 struct Scene {
     InkNode *items;
     int capacity, n;
@@ -14,262 +15,294 @@ struct Scene {
     void label(int x,int y,int w,int h,const char *s,int size,int flags=0,int action=0,int slot=0) {
         add(x,y,w,h,size,INK_TEXT|flags,action,slot,s);
     }
-    void wrap(int x,int y,int w,int h,const char *s,int size,int flags=0) { label(x,y,w,h,s,size,flags|INK_WRAP); }
+    void wrap(int gap,int h,const char *s,int size,int flags=0) { label(45,gap,910,h,s,size,flags|INK_WRAP|INK_FLOW); }
+    void flow(int gap,int h,const char *s,int size,int flags=0) { label(45,gap,910,h,s,size,flags|INK_FLOW); }
     void button(int x,int y,int w,int h,const char *s,int action) {
-        add(x,y,w,h,0,INK_BOX); label(x,y,w,h,s,20,INK_BOLD|INK_CENTER|INK_INVERSE,action);
+        add(x,y,w,h,0,INK_BOX); label(x,y,w,h,s,20,center|INK_INVERSE,action);
     }
-    void row(int y,int h,const char *name,const char *value,int action=0,int slot=0) {
-        label(45,y,600,h,name,19,INK_BOLD); label(650,y,305,h,value,17,INK_CENTER,0,slot);
-        line(45,y+h-1,910); if (action) target(0,y,1000,h,action);
-    }
-    void framed(int x,int y,int w,int h,const char *s,int action) { label(x,y,w,h,s,20,INK_BOLD|INK_CENTER|INK_FRAME,action); }
-    void pages() {
-        label(0,837,300,70,"‹  Prev",17,INK_BOLD|INK_CENTER,INK_PREV);
-        label(300,837,400,70,"@pages",15,INK_CENTER);
-        label(700,837,300,70,"Next  ›",17,INK_BOLD|INK_CENTER,INK_NEXT);
-    }
-    void week(const InkState *s,int y) {
-        label(45,y,450,45,"THIS WEEK",15,INK_BOLD);
-        for (int i=0;i<7;++i) {
-            const int x=45+i*132;
-            const bool met=s->goal>0&&s->week[i]>=s->goal;
-            if (met) add(x,y+50,118,80,0,INK_BOX);
-            label(x,y+50,118,80,"@minutes",18,INK_CENTER|INK_BOLD|(met?INK_INVERSE:INK_FRAME),0,i);
-            label(x,y+132,118,36,"@day",14,INK_CENTER|(i==s->today?INK_BOLD:0),0,i);
-        }
-    }
+    void framed(int x,int y,int w,int h,const char *s,int action,int size=20) { label(x,y,w,h,s,size,center|INK_FRAME,action); }
     void target(int x,int y,int w,int h,int action) { add(x,y,w,h,0,INK_HIT,action); }
     void book(int x,int y,int w,int h,int i) { add(x,y,w,h,0,INK_COVER,INK_OPEN+i,i); }
+    // Only rows that open something get the mark on the right.
+    void row(int y,int h,const char *name,const char *value,int action=0,int slot=0) {
+        label(45,y,490,h,name,18,INK_BOLD,0,slot); label(540,y,action?375:415,h,value,17,INK_RIGHT,0,slot);
+        if (action) label(920,y,35,h,"›",19,INK_RIGHT);
+        line(45,y+h-1,910); if (action) target(0,y,1000,h,action);
+    }
+    void bar(int y,int thousandths) {
+        label(45,y,910,14,"",1,INK_FRAME);
+        if (thousandths>0) line(45,y,thousandths<1000?910*thousandths/1000:910,14);
+    }
+    void pages(const InkState *s,bool rule=false) {
+        if (s->pages<2) return;
+        if (rule) line(45,833,910);
+        label(0,836,300,78,"‹  Previous",17,center,INK_PREV);
+        label(300,836,400,78,"@pages",16,INK_CENTER);
+        label(700,836,300,78,"Next  ›",17,center,INK_NEXT);
+    }
+    // Minutes per day; dark columns reached the goal.
+    void week(const InkState *s,int y) {
+        int top=s->goal>1?s->goal:1;
+        for (int i=0;i<7;++i) if (s->week[i]>top) top=s->week[i];
+        for (int i=0;i<7;++i) {
+            const int x=45+i*132, m=s->week[i], h=m>0?3+m*85/top:0;
+            label(x,y,118,32,"@minutes",16,INK_CENTER,0,i);
+            if (h) add(x+8,y+122-h,102,h,0,INK_BOX|(m>=s->goal?0:INK_GREY));
+            line(x,y+122,118,2);
+            label(x,y+128,118,36,"@day",16,INK_CENTER|(i==s->today?INK_BOLD:0),0,i);
+        }
+    }
+    // Letters in three rows; the top row can show numbers. The last row depends on the screen.
+    void keyboard(bool digits) {
+        static const char *const keys[]={"q","w","e","r","t","y","u","i","o","p","a","s","d","f","g","h","j","k","l","z","x","c","v","b","n","m",
+            "1","2","3","4","5","6","7","8","9","0"};
+        static const int lengths[]={10,9,7}, left[]={28,75,75};
+        line(0,629,1000,2);
+        for (int r=0,k=0;r<3;++r)
+            for (int i=0;i<lengths[r];++i,++k) {
+                const char *key=keys[!r&&digits?26+i:k];
+                framed(left[r]+i*95,640+r*84,88,77,key,INK_KEY+(key[0]>='a'?key[0]-'a':26+key[0]-'0'));
+            }
+        framed(740,808,232,77,"Delete",INK_KEY_DELETE,17);
+    }
 };
-constexpr int center=INK_CENTER|INK_BOLD;
 }
 
 int ink_layout(const InkState *s,InkNode *out,int cap) {
-    if (!s || !out || cap<1 || s->tab<0 || s->tab>3 || s->rows<1 || s->rows>10 || s->view<0 || s->view>10) return -1;
+    if (!s || !out || cap<1 || s->tab<0 || s->tab>3 || s->rows<1 || s->rows>10 || s->view<0 || s->view>11) return -1;
     Scene d{out,cap,0};
     const char *tabs[]={"Home","Library","Learn","Settings"};
     const int view=s->tab==1||s->tab==2?s->view:0;
-    const char *titles[]={"","@session","@session","Review done","My words","Word","Reading stats","Daily goal","Shelves","Search","@shelftitle"};
-    d.label(45,6,470,72,view?titles[view]:s->tab?tabs[s->tab]:"InkLeaf",30,INK_BOLD);
-    d.label(525,6,270,72,"@status",15,INK_CENTER);
-    if (view) d.label(790,6,200,72,view<3?"Stop":"‹  Back",18,center,INK_BACK);
-    else if (s->tab==1) d.label(790,6,200,72,"Search",18,center,INK_SEARCH);
-    else d.label(810,6,170,72,"Exit",18,center,INK_EXIT);
-    d.line(45,79,910,3);
+    const char *titles[]={"","@session","@session","Review done","My words","Word","Reading stats","Daily goal","Shelves","Search","@shelftitle","@session"};
+    const bool corner=view||s->tab<2;
+    d.label(45,6,470,72,view?titles[view]:s->tab?tabs[s->tab]:"InkLeaf",27,INK_BOLD);
+    d.label(525,6,corner?270:430,72,"@status",16,corner?INK_CENTER:INK_RIGHT);
+    if (view) d.label(795,0,205,80,view<3||view==INK_VIEW_TYPE?"Stop":"‹  Back",18,center,INK_BACK);
+    else if (s->tab==1) d.label(795,0,205,80,"Search",18,center,INK_SEARCH);
+    else if (s->tab==0) d.label(795,0,205,80,"Exit",18,center,INK_EXIT);
+    d.line(0,80,1000,2);
     if (s->tab==0) {
         if (!s->count) {
             d.label(45,300,910,100,"No supported books found",22,center);
             d.label(45,410,910,90,"Browse files",20,center,INK_FILES);
         } else {
-            d.label(45,94,900,59,s->has_last?"CONTINUE READING":"FROM YOUR LIBRARY",15,INK_BOLD);
-            d.book(45,167,267,266,0);
-            d.label(355,167,590,86,"@title",25,INK_BOLD);
-            d.label(355,250,590,55,"@author",17);
-            d.label(355,318,590,46,"@percent",15,INK_BOLD);
-            d.line(355,376,570,2);
-            int p=s->progress[0];
-            if (p>0 && p<=100) d.line(355,371,570*p/100,11);
-            d.target(30,145,940,310,INK_OPEN);
-            const int shift=s->due?75:0;
+            d.book(45,101,246,251,0);
+            d.label(328,98,627,66,"@title",29,INK_BOLD);
+            d.label(328,164,627,46,"@author",18);
+            d.label(328,277,430,46,s->has_last?"Continue reading":"Start reading",18,INK_BOLD);
+            d.label(760,277,195,46,"@short",18,INK_RIGHT);
+            const int p=s->progress[0];
+            d.label(328,332,627,14,"",1,INK_FRAME);
+            if (p>0) d.line(328,332,p<100?627*p/100:627,14);
+            d.target(0,84,1000,284,INK_OPEN);
+            const int up=s->due?0:112;
             if (s->due) {
-                d.add(45,466,910,70,0,INK_BOX);
-                d.label(75,466,560,70,"@review",18,INK_BOLD|INK_INVERSE);
-                d.label(700,466,240,70,"Start  ›",18,center|INK_INVERSE);
-                d.target(45,466,910,70,INK_REVIEW);
-            } else d.line(45,466,910);
-            d.label(45,473+shift,500,45,"@goalline",14,INK_BOLD);
-            d.label(600,473+shift,355,45,"@streakline",14,center);
-            d.line(45,527+shift,910,2);
-            const int done=s->goal>0&&s->today>=0&&s->today<7?s->week[s->today]*910/s->goal:0;
-            if (done>0) d.line(45,522+shift,done<910?done:910,11);
-            d.target(0,470+shift,1000,74,INK_GOAL);
+                d.add(45,376,910,94,0,INK_BOX);
+                d.label(75,376,560,94,"@review",20,INK_BOLD|INK_INVERSE);
+                d.label(655,376,270,94,"Start  ›",20,INK_RIGHT|INK_BOLD|INK_INVERSE);
+                d.target(45,376,910,94,INK_REVIEW);
+            }
+            d.label(45,490-up,500,42,"@goalline",18);
+            d.label(560,490-up,395,42,"@streakline",18,INK_RIGHT);
+            d.bar(537-up,s->goal>0&&s->today>=0&&s->today<7?s->week[s->today]*1000/s->goal:0);
+            d.target(0,478-up,1000,84,INK_GOAL);
             for (int i=1; i<4 && i<s->count; ++i) {
-                int x=45+(i-1)*320;
-                d.book(x,557+shift,265,246-shift,i);
-                d.label(x,806,273,55,"@title",15,INK_BOLD,INK_OPEN+i,i);
-                d.label(x,857,273,36,"@short",13,0,INK_OPEN+i,i);
+                const int x=45+(i-1)*315;
+                d.book(x,580-up,280,204+up,i);
+                d.label(x,790,280,42,"@title",17,INK_BOLD,INK_OPEN+i,i);
+                d.label(x,832,280,40,"@short",16,0,INK_OPEN+i,i);
             }
         }
     } else if (view==INK_VIEW_SHELVES) {
-        for (int i=0;i<7 && i<s->count;++i) {
-            const int y=100+i*102;
-            d.label(45,y,560,102,"@shelfname",19,INK_BOLD,0,i);
-            d.label(620,y,335,102,"@shelfinfo",15,INK_CENTER,0,i);
-            d.line(45,y+101,910);
-            d.target(0,y,1000,102,INK_SHELF+i);
-        }
-        d.pages();
+        for (int i=0;i<8 && i<s->count;++i) d.row(88+i*92,92,"@shelfname","@shelfinfo",INK_SHELF+i,i);
+        d.pages(s);
     } else if (view==INK_VIEW_PROGRESS) {
-        d.label(45,92,440,85,"@finishedof",36,INK_BOLD);
-        d.label(45,172,440,42,"finished",15);
-        d.label(515,92,440,85,"@speed",36,INK_BOLD);
-        d.label(515,172,440,42,"words per minute, last read",15);
-        d.button(45,232,910,82,"@continue",INK_CONTINUE);
-        for (int i=0;i<5 && i<s->count;++i) {
-            const int y=328+i*101;
-            d.label(45,y+10,720,50,"@title",18,INK_BOLD,0,i);
-            d.label(45,y+56,720,36,"@pstate",13,0,0,i);
-            d.label(795,y,175,101,"@short",14,INK_CENTER,0,i);
-            d.line(45,y+100,910);
-            d.target(0,y,1000,101,INK_OPEN+i);
+        d.label(45,96,440,46,"@finishedof",18);
+        d.label(490,96,465,46,"@speed",18,INK_RIGHT);
+        d.bar(148,s->finished);
+        d.button(45,182,910,94,"@continue",INK_CONTINUE);
+        for (int i=0;i<6 && i<s->count;++i) {
+            const int y=284+i*91;
+            d.label(45,y+4,730,50,"@title",18,INK_BOLD,0,i);
+            d.label(45,y+50,730,36,"@pstate",16,0,0,i);
+            d.label(780,y,175,91,"@mark",17,INK_RIGHT,0,i);
+            d.line(45,y+90,910);
+            d.target(0,y,1000,91,INK_OPEN+i);
         }
-        d.pages();
+        d.pages(s);
     } else if (view==INK_VIEW_SEARCH) {
-        d.label(45,95,910,70,"@query",20,INK_BOLD|INK_CENTER|INK_FRAME);
+        d.label(45,96,910,77,"",1,INK_FRAME);
+        d.label(70,96,700,77,"@query",21,INK_BOLD);
+        d.label(790,90,165,90,"@clear",17,center,INK_KEY_CLEAR);
         if (!s->count) d.label(45,290,910,80,"@empty",18,INK_CENTER);
-        for (int i=0;i<4 && i<s->count;++i) {
-            const int y=176+i*90;
-            d.label(45,y,720,90,"@title",17,INK_BOLD,0,i);
-            d.label(765,y,205,90,"@short",14,INK_CENTER,0,i);
-            d.line(45,y+89,910);
-            d.target(0,y,1000,90,INK_OPEN+i);
+        for (int i=0;i<5 && i<s->count;++i) {
+            const int y=178+i*89;
+            d.label(45,y,640,89,"@found",18,INK_BOLD,0,i);
+            d.label(695,y,260,89,"@where",16,INK_RIGHT,0,i);
+            d.line(45,y+88,910);
+            d.target(0,y,1000,89,INK_OPEN+i);
         }
-        static const char *const keys[]={"1","2","3","4","5","6","7","8","9","0","q","w","e","r","t","y","u","i","o","p",
-            "a","s","d","f","g","h","j","k","l","z","x","c","v","b","n","m"};
-        const int lengths[]={10,10,9,7};
-        for (int r=0,k=0;r<4;++r)
-            for (int i=0;i<lengths[r];++i,++k) {
-                const int id=keys[k][0]>='a'?keys[k][0]-'a':26+keys[k][0]-'0';
-                d.label(25+(r==2?48:0)+i*96,552+r*86,88,78,keys[k],20,center|INK_FRAME,INK_KEY+id);
-            }
-        d.label(697,810,280,78,"Delete",17,center|INK_FRAME,INK_KEY_DELETE);
-        d.label(25,896,664,78,"Space",17,center|INK_FRAME,INK_KEY_SPACE);
-        d.label(697,896,280,78,"Clear",17,center|INK_FRAME,INK_KEY_CLEAR);
+        d.keyboard(s->digits);
+        d.framed(28,892,232,77,s->digits?"ABC":"123",INK_KEY_LAYER,17);
+        d.framed(268,892,704,77,"Space",INK_KEY_SPACE,17);
     } else if (s->tab==1) {
         for (int i=0;i<4 && i<s->chips;++i) {
-            d.label(45+i*228,84,226,60,"@chip",16,i==s->chip?center:INK_CENTER,INK_CHIP+i,i);
-            if (i==s->chip) d.line(75+i*228,142,166,5);
+            d.label(45+i*182,84,178,77,"@chip",17,i==s->chip?center:INK_CENTER,INK_CHIP+i,i);
+            if (i==s->chip) d.line(55+i*182,155,158,6);
         }
-        d.label(45,150,450,52,"@sorted",14,0,INK_SORT);
-        d.label(500,150,455,52,s->shelved?"@progresslink":"All shelves  ›",14,center,s->shelved?INK_PROGRESS:INK_SHELVES);
-        if (!s->count) d.label(45,375,910,80,"No books here yet",19,INK_CENTER);
+        d.label(773,84,227,77,"More  ›",17,INK_CENTER,INK_SHELVES);
+        d.label(45,164,440,72,"@sorted",17,0,INK_SORT);
+        d.label(490,164,465,72,s->shelved?"@progresslink":"@books",17,INK_RIGHT|(s->shelved?INK_BOLD:0),s->shelved?INK_PROGRESS:0);
+        d.line(45,236,910);
+        if (!s->count) {
+            d.label(45,375,910,60,"No books here yet",20,center);
+            d.label(45,435,910,60,"Copy books into this folder on the Kindle.",17,INK_CENTER);
+        }
         for (int i=0;i<s->rows && i<s->count;++i) {
-            int y=205+(628*i)/s->rows, h=628/s->rows;
-            d.line(45,y,910);
-            d.label(45,y,s->shelved?735:560,h,"@title",s->compact?16:18,INK_BOLD,0,i);
-            if (!s->shelved) d.label(615,y,180,h,"@where",13,INK_CENTER,0,i);
-            d.label(795,y,175,h,"@short",14,INK_CENTER,0,i);
+            const int y=237+(595*i)/s->rows, h=595/s->rows;
+            if (i) d.line(45,y,910);
+            d.label(45,y,s->shelved?730:555,h,"@title",18,INK_BOLD,0,i);
+            if (!s->shelved) d.label(610,y,200,h,"@where",16,0,0,i);
+            d.label(810,y,145,h,"@short",17,INK_RIGHT,0,i);
             d.target(0,y,1000,h,INK_OPEN+i);
         }
-        d.line(45,833,910);
-        d.pages();
+        d.pages(s,true);
     } else if (s->tab==3) {
-        const char *names[]={"Vietnamese dictionary first","Save words I look up","Flashcard answer","Daily goal","Word hints in books","Sleep screen",
-            "Compact list","Book covers","Browse files"};
-        const int ids[]={4,3,5,7,6,2,0,1,8};
-        d.label(45,86,910,38,"LEARNING",14,INK_BOLD);
-        d.label(45,576,910,38,"LIBRARY",14,INK_BOLD);
-        for (int i=0;i<9;++i) {
+        const char *names[]={"Words above difficult words","Save words I look up","Practice","Show first","Daily goal","Sleep screen","Book covers","Browse files"};
+        const int ids[]={6,3,0,5,7,2,1,8};
+        d.label(45,92,910,46,"Learning",17,INK_BOLD);
+        d.label(45,562,910,50,"Kindle",17,INK_BOLD);
+        for (int i=0;i<8;++i) {
             const int id=ids[i];
-            d.row(i<6?124+i*74:614+(i-6)*74,74,names[i],"@value",id==7?INK_GOAL:id==8?INK_FILES:INK_SETTING+id,id);
+            d.row(i<5?138+i*84:612+(i-5)*84,84,names[i],"@value",id==7?INK_GOAL:id==8?INK_FILES:INK_SETTING+id,id);
         }
-        d.label(45,848,910,50,"InkLeaf 0.9   /   KOReader",13,INK_CENTER);
+        d.label(45,868,910,42,"InkLeaf 0.10",16,INK_CENTER);
     } else if (!view) {
         if (s->due) {
-            d.label(45,92,180,112,"@duenum",54,INK_BOLD);
-            d.label(235,102,600,46,"@duewords",19);
-            d.label(235,148,600,46,"review today",19);
-            d.button(45,215,910,90,"Start review",INK_REVIEW);
+            d.label(45,96,190,104,"@duenum",64,center);
+            d.label(255,102,700,46,"@duewords",21);
+            d.label(255,148,700,46,"review today",21);
+            d.button(45,212,910,94,"Start review",INK_REVIEW);
         } else {
-            d.label(45,92,910,112,"@due",36,INK_BOLD);
-            d.label(45,215,910,90,"@next",18);
+            d.label(45,110,910,90,"@due",34,INK_BOLD);
+            d.label(45,206,910,70,"@next",18);
+            d.line(45,305,910);
         }
-        d.line(45,320,910);
-        d.row(321,78,"My words","@saved",INK_LIST+1);
-        d.row(399,78,"Words learned","@learned",INK_LIST+2);
-        d.row(477,78,"Reading stats","@total",INK_STATS);
-        d.week(s,572);
-        d.label(500,572,455,45,"@todayline",14,center);
-        d.label(45,757,910,66,"Change daily goal  ›",17,center,INK_GOAL);
-        d.label(45,835,910,60,"@hint",14,INK_CENTER);
+        d.row(307,84,"Practice","@value",INK_PRACTICE,8);
+        d.row(391,84,"My words","@saved",INK_LIST+1);
+        d.row(475,84,"Reading stats","@total",INK_STATS);
+        d.label(45,576,450,48,"This week",18,INK_BOLD);
+        d.label(500,576,455,48,"@goaltext",17,INK_RIGHT);
+        d.week(s,630);
+        d.label(45,815,910,86,"Change daily goal  ›",18,center,INK_GOAL);
     } else if (view==INK_VIEW_FRONT) {
-        d.label(45,230,910,110,"@word",44,center);
-        d.wrap(85,390,830,340,"@sentence",22);
-        d.label(45,750,910,50,"@book",14,INK_CENTER);
-        d.button(45,850,910,115,"Show meaning",INK_SHOW);
+        d.label(45,255,910,110,"@word",48,center);
+        d.label(85,30,830,305,"@sentence",23,INK_WRAP|INK_FLOW|INK_CENTER);
+        d.label(45,10,910,44,"@book",16,INK_CENTER|INK_FLOW);
+        d.button(45,850,910,119,"Show meaning",INK_SHOW);
     } else if (view==INK_VIEW_BACK) {
-        d.label(45,92,910,85,"@word",34,INK_BOLD);
-        d.label(45,175,910,48,"@sound",15);
-        d.line(45,232,910,2);
-        d.wrap(45,248,910,200,"@main",25,INK_BOLD);
-        d.wrap(45,455,910,125,"@second",18);
-        d.line(45,590,910);
-        d.wrap(45,605,910,165,"@sentence",18);
-        d.label(45,775,910,45,"@book",14);
-        d.line(45,850,440,3); d.line(45,962,440,3); d.line(45,850,4,115); d.line(481,850,4,115);
-        d.label(45,858,440,62,"Forgot",20,center);
-        d.label(45,910,440,42,"again in this review",13,INK_CENTER);
-        d.target(45,850,440,115,INK_FORGOT);
-        d.add(515,850,440,115,0,INK_BOX);
-        d.label(515,858,440,62,"Got it",20,center|INK_INVERSE);
-        d.label(515,910,440,42,"@again",13,INK_CENTER|INK_INVERSE);
-        d.target(515,850,440,115,INK_GOT);
+        d.label(45,92,910,76,"@word",35,INK_BOLD);
+        d.label(45,168,910,44,"@sound",16);
+        d.line(45,222,910,2);
+        d.wrap(16,158,"@main",29,INK_BOLD);
+        d.wrap(10,146,"@second",20);
+        d.wrap(24,154,"@sentence",21);
+        d.flow(8,42,"@book",16);
+        d.label(45,850,440,119,"",1,INK_FRAME);
+        d.label(45,860,440,62,"Forgot",20,center);
+        d.label(45,914,440,42,"again in this review",16,INK_CENTER);
+        d.target(45,850,440,119,INK_FORGOT);
+        d.add(515,850,440,119,0,INK_BOX);
+        d.label(515,860,440,62,"Got it",20,center|INK_INVERSE);
+        d.label(515,914,440,42,"@again",16,INK_CENTER|INK_INVERSE);
+        d.target(515,850,440,119,INK_GOT);
+    } else if (view==INK_VIEW_TYPE) {
+        d.wrap(16,106,"@main",29,INK_BOLD);
+        d.wrap(8,103,"@second",19);
+        d.wrap(22,174,"@sentence",24);
+        if (s->result) {
+            d.flow(34,54,"@verdict",22,INK_BOLD);
+            d.flow(2,46,"@typed",18);
+            d.flow(2,44,"@sound",16);
+            d.button(45,850,910,119,"Next",INK_NEXTCARD);
+        } else {
+            d.label(45,546,450,80,"@letter",18,0,INK_LETTER);
+            d.label(600,546,355,80,"I don’t know",18,INK_RIGHT|INK_BOLD,INK_UNKNOWN);
+            d.keyboard(false);
+            d.button(28,892,944,77,"Check",INK_CHECK);
+        }
     } else if (view==INK_VIEW_WORD) {
-        d.label(45,88,910,76,"@word",32,INK_BOLD);
-        d.label(45,160,910,42,"@sound",15);
-        d.wrap(45,208,910,125,"@main",21,INK_BOLD);
-        d.wrap(45,336,910,88,"@second",16);
-        d.label(45,430,910,38,"WHERE YOU MET IT",14,INK_BOLD);
-        d.wrap(45,470,910,125,"@sentence",17);
-        d.label(45,597,910,36,"@book",13);
-        d.label(45,645,910,38,"@origincap",14,INK_BOLD);
-        d.wrap(45,685,910,125,"@origin",15);
-        d.label(45,818,910,42,"@when",15,INK_BOLD);
-        if (s->confirm) d.button(45,875,440,90,"Tap again to remove",INK_REMOVE);
-        else d.framed(45,875,440,90,"Remove",INK_REMOVE);
-        if (!s->learned) d.button(515,875,440,90,"I know this word",INK_KNOW);
+        d.label(45,88,910,72,"@word",34,INK_BOLD);
+        d.label(45,160,910,42,"@sound",16);
+        d.wrap(12,100,"@main",27,INK_BOLD);
+        d.wrap(6,99,"@second",18);
+        d.flow(20,40,"@metcap",17,INK_BOLD);
+        d.wrap(0,99,"@sentence",18);
+        d.flow(2,40,"@book",16);
+        d.flow(16,40,"@origincap",17,INK_BOLD);
+        d.wrap(0,94,"@origin",17);
+        d.label(45,795,490,62,"Next review",18,INK_BOLD);
+        d.label(540,795,415,62,"@when",17,INK_RIGHT);
+        const int whole=s->learned?910:440;
+        if (s->confirm) d.button(45,868,whole,90,"Tap again to remove",INK_REMOVE);
+        else d.framed(45,868,whole,90,"Remove",INK_REMOVE);
+        if (!s->learned) { if (s->confirm) d.framed(515,868,440,90,"I know this word",INK_KNOW); else d.button(515,868,440,90,"I know this word",INK_KNOW); }
     } else if (view==INK_VIEW_DONE) {
-        d.label(45,130,910,120,"@donenum",54,center);
-        d.label(45,245,910,55,"@donewords",19,INK_CENTER);
-        d.line(45,350,910);
-        d.row(351,100,"Remembered first time","@first");
-        d.row(451,100,"Forgot at least once","@missed");
-        d.row(551,100,"Next words ready","@nextready");
-        if (s->has_last) d.button(45,735,910,95,"@continueread",INK_READ);
-        d.label(s->due?45:272,855,455,100,"Home",20,center,INK_TAB);
-        if (s->due) d.label(500,855,455,100,"Review more  ›",20,center,INK_REVIEW);
+        d.label(45,150,910,110,"@donenum",64,center);
+        d.label(45,262,910,55,"@donewords",21,INK_CENTER);
+        d.line(45,370,910);
+        d.row(371,88,"Right first time","@first");
+        d.row(459,88,"To practise again","@missed");
+        d.row(547,88,"Next review","@nextready");
+        if (s->has_last) d.button(45,760,910,94,"@continueread",INK_READ);
+        d.label(s->due?45:272,866,455,100,"Home",20,center,INK_TAB);
+        if (s->due) d.label(500,866,455,100,"Review more  ›",20,center,INK_REVIEW);
     } else if (view==INK_VIEW_WORDS) {
-        const char *lists[]={"Due","Learning","Known"};
         for (int i=0;i<3;++i) {
-            d.label(i*333,85,333,72,lists[i],17,i==s->list?center:INK_CENTER,INK_LIST+i);
-            if (i==s->list) d.line(i*333+70,156,193,5);
+            d.label(i*333,84,333,77,"@list",18,i==s->list?center:INK_CENTER,INK_LIST+i,i);
+            if (i==s->list) d.line(i*333+45,155,243,6);
         }
         if (!s->count) d.label(45,375,910,80,"No words here yet",19,INK_CENTER);
         for (int i=0;i<7 && i<s->count;++i) {
-            const int y=172+i*94;
-            d.line(45,y,910);
-            d.label(45,y+8,840,48,"@word",18,INK_BOLD,0,i);
-            d.label(45,y+52,840,36,"@meaning",13,0,0,i);
-            d.label(890,y,65,94,"›",19,INK_CENTER,0,i);
-            d.target(0,y,1000,94,INK_WORD+i);
+            const int y=166+i*95;
+            if (i) d.line(45,y,910);
+            d.label(45,y+6,850,46,"@word",19,INK_BOLD,0,i);
+            d.label(45,y+50,850,40,"@meaning",17,0,0,i);
+            d.label(900,y,55,95,"›",19,INK_RIGHT,0,i);
+            d.target(0,y,1000,95,INK_WORD+i);
         }
-        d.line(45,833,910);
-        d.pages();
+        d.pages(s,true);
     } else if (view==INK_VIEW_GOAL) {
-        d.label(45,110,910,120,"@goalnum",54,center);
-        d.label(45,225,910,55,"minutes of reading a day",18,INK_CENTER);
+        d.label(45,120,910,110,"@goalnum",64,center);
+        d.label(45,232,910,50,"minutes a day",21,INK_CENTER);
         const char *minutes[]={"10","20","30","45"};
         const int values[]={10,20,30,45};
         for (int i=0;i<4;++i) {
             const int x=45+i*232;
-            if (s->goal==values[i]) d.add(x,310,214,90,0,INK_BOX);
-            d.label(x,310,214,90,minutes[i],20,center|(s->goal==values[i]?INK_INVERSE:INK_FRAME),INK_MINUTES+i);
+            if (s->goal==values[i]) d.button(x,320,214,90,minutes[i],INK_MINUTES+i);
+            else d.framed(x,320,214,90,minutes[i],INK_MINUTES+i);
         }
-        d.week(s,460);
-        d.label(45,720,910,80,"@streak",20,center);
-        d.label(45,810,910,60,"Reviewing words counts as reading time.",15,INK_CENTER);
+        d.label(45,470,450,48,"This week",18,INK_BOLD);
+        d.label(500,470,455,48,"@reached",17,INK_RIGHT);
+        d.week(s,524);
+        d.wrap(24,140,"A dark bar means you reached your goal. Reading and reviewing both count.",18);
     } else {
-        const char *stats[]={"Today","Total reading time","Active days","Books opened"};
-        for (int i=0;i<4;++i) d.row(100+i*110,110,stats[i],"@value",0,4-i);
-        d.row(540,110,"Words looked up this week","@lookedup");
-        d.row(650,110,"Words learned","@knownof");
+        d.label(45,92,910,46,"Reading",17,INK_BOLD);
+        d.row(138,84,"Today","@value",0,4);
+        d.row(222,84,"Total","@value",0,3);
+        d.row(306,84,"Days with reading","@value",0,2);
+        d.row(390,84,"@speedname","@speedlast");
+        d.label(45,492,910,50,"Words",17,INK_BOLD);
+        d.row(542,84,"Looked up this week","@lookedup");
+        d.row(626,84,"Saved","@saved",INK_LIST+1);
+        d.row(710,84,"Known","@learned",INK_LIST+2);
     }
     if (view==0 || view==INK_VIEW_WORDS || (view>=INK_VIEW_STATS && view<=INK_VIEW_SHELVES) || view==INK_VIEW_PROGRESS) {
-    d.line(0,916,1000,2);
-    for (int i=0;i<4;++i) {
-        if (i==s->tab) d.add(i*250,918,250,82,0,INK_BOX);
-        d.label(i*250,918,250,82,tabs[i],17,center|(i==s->tab?INK_INVERSE:0),INK_TAB+i);
-    }
+        d.line(0,916,1000,2);
+        for (int i=0;i<4;++i) {
+            if (i==s->tab) d.add(i*250,918,250,82,0,INK_BOX);
+            d.label(i*250,918,250,82,tabs[i],17,center|(i==s->tab?INK_INVERSE:0),INK_TAB+i);
+        }
     }
     return d.n>cap?-1:d.n;
 }

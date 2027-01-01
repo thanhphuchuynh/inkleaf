@@ -1,4 +1,4 @@
-# InkLeaf 0.9 — Kindle Basic 4
+# InkLeaf 0.10 — Kindle Basic 4
 
 A CrossInk-inspired home screen for a jailbroken Kindle Basic 4.
 
@@ -18,33 +18,36 @@ If the native screen cannot run, the KOReader shelf appears.
   finished books, reading speed (EPUB), words saved per book and a Continue button
 - Look-up pop-up: Vietnamese first, with English, word origin, the whole sentence and
   saving one tap away. The words around it decide between noun and verb
-- A line under each page: Home, page number, word hints on or off
-- Sleep screen with a word to remember (not while the native home screen is open)
+- A line under each page: Home, page number, time, hints on or off
+- Sleep screen with a word to remember
 - Vietnamese hints above difficult words in English EPUBs, by level (B1, B2 or C1
   and up). They are drawn over the page, so book files never change. Words you
   saved always get one until you have learned them
-- Learn: flashcards for words you looked up, word lists, reading stats, and a
+- Learn: flashcards and typing for words you looked up, word lists, reading stats, and a
   daily reading goal with this week; reviews count as reading time
-- Settings: Vietnamese dictionary first, saving words, flashcard answer, daily goal,
-  word hints, sleep screen (word, cover or standard), compact list, covers
+- Settings: word hints, saving words, practice, Vietnamese or English first, daily goal,
+  sleep screen (word, cover or standard), covers
 
 ## Learning English
 
 Hold a word in a book to look it up. InkLeaf saves it with its sentence, except
-very common words. Looking up a saved word again makes it due for review.
+very common words and names it does not know. Looking up a saved word again makes it due for review.
 A review shows up to ten due words; intervals are the same as in KOReader's
 vocabulary builder, which shares the word list. Words saved in standard KOReader
 are copied in on the first start; its own list is not changed.
 
+Words you remembered twice are practised by typing: you see the meaning and the sentence,
+and write the missing word. Learn -> Practice switches to cards only or typing only.
+
 **Sentence** in the pop-up translates online through KOReader's Google Translate
 support. It asks once before the first sentence is sent, and needs Wi-Fi. Everything
-else works offline. **English -> Full dictionary** opens KOReader's own window, which
+else works offline. **English -> All dictionaries** opens KOReader's own window, which
 also appears for words the pop-up cannot explain.
 
-Meanings come from the StarDict dictionaries installed in KOReader: any
-English-Vietnamese one whose entries start with `@word`, GCIDE for English
-and the Online Etymology Dictionary for origins.
-GCIDE is old, so some English definitions are dated. Word forms not found are
+Meanings come from the built-in `words.tsv`: simple English definitions and Vietnamese
+meanings for about 29,000 words. The StarDict dictionaries installed in KOReader add
+what is missing: any English-Vietnamese one whose entries start with `@word`, GCIDE for
+English and the Online Etymology Dictionary for origins. Word forms not found are
 tried without their ending. Answers are written to `inkleaf/reviews.tsv` and
 move into KOReader's database the next time it refreshes the word list.
 
@@ -81,6 +84,12 @@ make archive           # build/InkLeaf-Basic4.zip
 None of these measure display latency or replace testing on the Kindle.
 
 ## Word lists
+
+`words.tsv` is made by `dictionary.py` from [Simple English Wiktionary](https://simple.wiktionary.org)
+(definitions) and [English Wiktionary](https://en.wiktionary.org) (Vietnamese translations, and
+definitions where the first has none), extracted by [kaikki.org](https://kaikki.org) / Wiktextract,
+plus the meanings in `meanings.txt` and `glosses.txt`. Definitions were shortened. `words.tsv` is
+shared under CC BY-SA 4.0.
 
 `levels.tsv` is made by `levels.py` from the CEFR-J Wordlist Version 1.5 (compiled by
 Yukio Tono, Tokyo University of Foreign Studies) and the Octanove Vocabulary Profile

@@ -3,7 +3,7 @@
 -- the installed English-Vietnamese dictionary adds the rest, once, in the background.
 local M = {}
 local home = os.getenv("KO_HOME")
-local cacheFile = home.."/cache/hints.tsv"
+local cacheFile = home.."/cache/hints10.tsv"
 M.cacheFile = cacheFile
 M.names = {[0] = "Off", "B1 and up", "B2 and up", "C1 and up"}
 M.SPACING = 145  -- percent; leaves room above each line
@@ -19,9 +19,16 @@ for form, base in ([[found=find saw=see felt=feel bore=bear borne=bear lay=lie l
     sworn=swear swept=sweep swung=swing tore=tear torn=tear undertook=undertake undertaken=undertake underwent=undergo
     undergone=undergo upheld=uphold withdrew=withdraw withdrawn=withdraw withheld=withhold withstood=withstand woke=wake woken=wake
     wove=weave woven=weave wept=weep wrung=wring arose=arise arisen=arise foresaw=foresee outgrew=outgrow overthrew=overthrow
-    sped=speed spat=spit spilt=spill burnt=burn learnt=learn dwelt=dwell ground=ground wound=wound bit=bit]]):gmatch("(%a+)=(%a+)") do
+    sped=speed spat=spit spilt=spill burnt=burn learnt=learn dwelt=dwell ground=ground wound=wound bit=bit
+    sat=sit went=go gone=go took=take taken=take gave=give given=given came=come made=make said=say told=tell got=get gotten=get ran=run began=begin begun=begin
+    broke=break broken=break brought=bring built=build bought=buy caught=catch chose=choose chosen=choose drew=draw drawn=draw drank=drink drunk=drink
+    drove=drive driven=drive ate=eat eaten=eat fought=fight flew=fly flown=fly forgot=forget forgotten=forget grew=grow grown=grow heard=hear held=hold
+    kept=keep knew=know lent=lend lost=lose meant=mean met=meet paid=pay rode=ride ridden=ride rang=ring sang=sing sung=sing sent=send shot=shoot
+    slept=sleep sold=sell spent=spend stood=stand swam=swim swum=swim taught=teach threw=throw thrown=throw understood=understand wore=wear worn=wear
+    won=win wrote=write blew=blow blown=blow bitten=bite beaten=beat became=become fed=feed hung=hang lain=lie shown=show]]):gmatch("(%a+)=(%a+)") do
     irregular[form] = base
 end
+local plurals = {children = "child", men = "man", women = "woman", feet = "foot", teeth = "tooth", geese = "goose", mice = "mouse"}
 -- { ending, replacement, is a verb form, only after an adjective }
 local rules = {{"ies$", "y"}, {"ied$", "y", true}, {"ves$", "f"}, {"ves$", "fe"}, {"s$", ""}, {"es$", ""}, {"ed$", "", true}, {"ed$", "e", true},
     {"ing$", "", true}, {"ing$", "e", true}, {"ily$", "y"}, {"ly$", ""}, {"ably$", "able"}, {"ibly$", "ible"}, {"er$", "", false, true}, {"er$", "e", false, true},
@@ -29,6 +36,7 @@ local rules = {{"ies$", "y"}, {"ied$", "y", true}, {"ves$", "f"}, {"ves$", "fe"}
 -- Dictionary form of a word, looked up in `known`; second result: a verb form.
 function M.base(w, known)
     if irregular[w] then return irregular[w], irregular[w] ~= w end
+    if plurals[w] then return plurals[w], false end
     if known[w] then return w end
     for _, rule in ipairs(rules) do
         local v, n = w:gsub(rule[1], rule[2])
@@ -117,10 +125,41 @@ end
 function M.build()
     local list = {}
     os.remove(cacheFile)
+    os.remove(home.."/cache/hints.tsv")  -- before version 0.10
     for w, e in pairs(M.load(true)) do if e.level > 0 and not e.main then list[#list + 1] = {w, e} end end
     table.sort(list, function(a, b) return a[1] < b[1] end)
     local json = require("json")
     local out, words = {}, 0
+    -- InkLeaf's dictionary first; only the rest needs the slow way.
+    local ours = {}
+    local file = io.open(home.."/words.tsv", "rb")
+    if file then
+        for line in file:lines() do
+            local w, kind, vi = line:match("^(%a+)\t(%a)\t%d?\t[^\t]*\t([^\t]+)\t")
+            if w then
+                local m = ours[w] or {}
+                ours[w], m[kind] = m, M.short(vi)
+                m.first = m.first or m[kind]
+            end
+        end
+        file:close()
+    end
+    for i = #list, 1, -1 do
+        local w, m = list[i][1], ours[list[i][1]]
+        local main = m and (m[list[i][2].kind] or m.first) or ""
+        if main ~= "" then
+            words = words + 1
+            out[#out + 1] = table.concat({w, main, m.n or "", m.v or ""}, "\t")
+            table.remove(list, i)
+        end
+    end
+    local function save()
+        local f = assert(io.open(cacheFile..".new", "wb"))
+        f:write(table.concat(out, "\n"), "\n")
+        f:close()
+        assert(os.rename(cacheFile..".new", cacheFile))
+        return words
+    end
     local data = "'"..(os.getenv("STARDICT_DATA_DIR") or "data/dict"):gsub("'", "'\\''").."'"
     -- Find the Vietnamese dictionary by what it says about a common word.
     local function lookup(from, to, name)
@@ -136,7 +175,7 @@ function M.build()
     for _, r in ipairs(ok and results or {}) do
         if not name and tostring(r.definition):find("^%s*@") then name = r.dict end
     end
-    if not name then return 0 end
+    if not name then return save() end
     for from = 1, #list, 400 do
         local to, i = math.min(#list, from + 399), from
         pipe = lookup(from, to, name)
@@ -154,11 +193,7 @@ function M.build()
         end
         pipe:close()
     end
-    local f = assert(io.open(cacheFile..".new", "wb"))
-    f:write(table.concat(out, "\n"), "\n")
-    f:close()
-    assert(os.rename(cacheFile..".new", cacheFile))
-    return words
+    return save()
 end
 
 -- Words being learned always get a hint and learned ones never do.
@@ -236,6 +271,12 @@ end
 local S = G_reader_settings
 function M.level() return S:readSetting("inkleaf_hints") or 2 end
 
+local inline = set("i b em strong span a small font u sup sub cite q")
+local function block(xp)
+    local path = xp:gsub("/text.*$", "")
+    while inline[path:match("([^/%[]+)%[?%d*%]?$") or ""] do path = path:gsub("/[^/]*$", "") end
+    return path
+end
 -- Every word of a page, with its positions in the document.
 local function wordsOf(doc, page)
     local xp, stop = doc:getPageXPointer(page), page < doc:getPageCount() and doc:getPageXPointer(page + 1)
@@ -246,13 +287,17 @@ local function wordsOf(doc, page)
         local e = doc:getNextVisibleWordEnd(s)
         if not e or e == xp then break end
         local w = {text = doc:getTextFromXPointers(s, e) or "", s = s, e = e}
-        if not last then w.start = true
-        elseif s:match("^(.*)%.%d+$") ~= last:match("^(.*)%.%d+$") then w.start = true
+        if not last then w.start, w.first = true, true
+        elseif s:match("^(.*)%.%d+$") ~= last:match("^(.*)%.%d+$") then
+            w.start = true
+            -- Italics do not end a sentence, a new paragraph does.
+            w.first = block(s) ~= block(last) or (doc:getTextFromXPointers(last, s) or ""):find("[%.!%?]") ~= nil
         else
             -- Same paragraph: more than one character between two words is punctuation.
             local from, to = tonumber(last:match("%.(%d+)$")), tonumber(s:match("%.(%d+)$"))
             if from and to and to - from ~= 1 then
                 local between = doc:getTextFromXPointers(last, s) or ""
+                w.first = between:find("[%.!%?]") ~= nil
                 w.apart, w.start = true, between:find('[%.!%?:"]') ~= nil or between:find("“", 1, true) ~= nil or between:find("‘", 1, true) ~= nil
             end
         end
@@ -260,6 +305,21 @@ local function wordsOf(doc, page)
         last, xp = e, e
     end
     return words
+end
+
+-- Start and end of the sentence around a word, as far as it is on this page.
+function M.sentence(doc, page, from)
+    local words = wordsOf(doc, page)
+    local at
+    for i, w in ipairs(words) do
+        local order = doc:compareXPointers(w.s, from)
+        if order == 1 or order == 0 then at = i end  -- the last word that starts at or before it
+    end
+    if not at then return end
+    local first, last = at, at
+    while first > 1 and not words[first].first do first = first - 1 end
+    while words[last + 1] and not words[last + 1].first do last = last + 1 end
+    return words[first].s, words[last].e
 end
 
 local Reader = {}

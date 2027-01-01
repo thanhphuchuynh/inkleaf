@@ -8,12 +8,7 @@ local Screen, S = Device.screen, G_reader_settings
 local learn = package.loaded.inkleaf_learn
 local BLACK, WHITE = BB.COLOR_BLACK, BB.COLOR_WHITE
 
-local function vietnameseFirst()
-    for path, place in pairs(S:readSetting("dicts_order") or {}) do
-        if place == 0 and path:find("en_vi.ifo", 1, true) then return true end
-    end
-    return false
-end
+local function vietnameseFirst() return S:readSetting("inkleaf_english_first") ~= true end
 
 local Pop = require("ui/widget/container/inputcontainer"):extend{name = "InkLeafLookup"}
 function Pop:init()
@@ -33,10 +28,10 @@ function Pop:free()
     for _, i in ipairs(self.items or {}) do i.widget:free() end
     self.items = {}
 end
-function Pop:text(text, x, y, w, h, size, bold, center, color)
+function Pop:text(text, x, y, w, h, size, bold, center, color, right)
     local t = Text:new{text = text, face = self:face(size, bold), max_width = w, fgcolor = color or BLACK, padding = 0}
     local s = t:getSize()
-    self.items[#self.items + 1] = {widget = t, x = x + (center and math.floor((w - s.w) / 2) or 0), y = y + math.floor((h - s.h) / 2)}
+    self.items[#self.items + 1] = {widget = t, x = math.floor(x + (center and (w - s.w) / 2 or right and w - s.w or 0)), y = y + math.floor((h - s.h) / 2)}
     return s.w
 end
 -- Wrapped text of at most `lines` lines; returns the y below it.
@@ -50,12 +45,12 @@ function Pop:wrap(text, x, y, w, size, bold, lines)
 end
 function Pop:hit(x, y, w, h, action) self.hits[#self.hits + 1] = {x = x, y = y, w = w, h = h, action = action} end
 function Pop:buttons(list, x, y, w)
-    local gap, h = self:px(8), self:px(54)
+    local gap, h = self:px(8), self:px(56)
     local each = math.floor((w - gap * (#list - 1)) / #list)
     for i, b in ipairs(list) do
         local at = x + (i - 1) * (each + gap)
         self.boxes_[#self.boxes_ + 1] = {x = at, y = y, w = each, h = h, full = b.full}
-        self:text(b.text, at + self:px(3), y, each - self:px(6), h, 14, true, true, b.full and WHITE or BLACK)
+        self:text(b.text, at + self:px(3), y, each - self:px(6), h, 15, true, true, b.full and WHITE or BLACK)
         self:hit(at, y, each, h, b.action)
     end
     return y + h
@@ -69,32 +64,45 @@ function Pop:build()
     local left, width = px(12), self.dimen.w - 2 * px(12)
     local x, w, y = left + px(20), width - 2 * px(20), px(10)
     local sentence = self.mode == "sentence"
-    local taken = self:text(sentence and "Sentence" or self.word, x, y, w - px(60), px(54), sentence and 18 or 25, true)
+    local taken = self:text(sentence and "Sentence" or self.word, x, y, w - px(110), px(46), sentence and 18 or 25, true)
     if not sentence then
-        local sound = (e.form:lower() ~= self.word:lower() and e.form.."  " or "")..e.ipa..(e.ipa ~= "" and " " or "")..e.kind
-        local room = w - px(60) - taken - px(14)
-        if room > px(90) then self:text(sound, x + taken + px(14), y, room, px(54), 12.5)
-        elseif sound ~= "" then self:text(sound, x, y + px(44), w, px(20), 12.5); y = y + px(16) end
+        if e.level ~= "" then  -- a small box, as in "B2"
+            local at = x + taken + px(10)
+            local wide = self:text(e.level, at + px(7), y + px(14), px(40), px(22), 13)
+            self.boxes_[#self.boxes_ + 1] = {x = at, y = y + px(14), w = wide + px(14), h = px(22)}
+        end
+        local sound = (e.form:lower() ~= self.word:lower() and e.form.."   " or "")..e.ipa..(e.ipa ~= "" and "   " or "")..e.kind
+        if sound ~= "" then self:text(sound, x, y + px(44), w - px(60), px(22), 14); y = y + px(18) end
     end
-    self:text("×", x + w - px(40), y, px(54), px(54), 26, false, true)
+    self:text("×", x + w - px(40), px(10), px(54), px(54), 26, false, true)
     self:hit(left + width - px(84), 0, px(84), px(66), function() self:onClose() end)
     y = y + px(54)
     if sentence then
         y = self:wrap(self.message, x, y + px(4), w, self.small and 16 or 19, false, 8)
-        if self.note then self:text(self.note, x, y + px(8), w, px(22), 12.5); y = y + px(30) end
+        if self.note then
+            local back = "‹ "..self.word
+            self:text(self.note, x, y + px(14), w / 2, px(30), 14)
+            self:text(back, x + w / 2, y + px(14), w / 2, px(30), 14, true, false, nil, true)
+            self:hit(x + w / 2, y, w / 2 + px(20), px(56), function() self:backToWord() end)
+            y = y + px(42)
+        end
         if self.choices then y = self:buttons(self.choices, x, y + px(14), w) end
     else
         local top = y
         if self.mode == "origin" then
             y = self:wrap(e.origin ~= "" and e.origin or "The origin dictionary does not have this word.", x, y + px(6), w, 17, false, 6)
         elseif self.mode == "en" then
-            y = self:wrap(e.en ~= "" and e.en or "The English dictionary does not have this word.", x, y + px(6), w, 18, false, 6)
+            -- Up to three meanings; the card keeps the first one.
+            for i = 1, math.min(3, #e.list) do
+                y = self:wrap((#e.list > 1 and i..".  " or "")..e.list[i], x, y + px(6), w, 17, false, 4)
+            end
+            if not e.list[1] then y = self:wrap("The English dictionary does not have this word.", x, y + px(6), w, 18, false, 2) end
         else
-            y = self:wrap(e.vi ~= "" and e.vi or e.en, x, y, w, 25, true, 4)
+            y = self:wrap(e.vi ~= "" and e.vi or e.en, x, y + px(4), w, e.vi ~= "" and 25 or 19, e.vi ~= "", 4)
             if e.vi ~= "" and e.en ~= "" then y = self:wrap(e.en, x, y + px(6), w, 17, false, 4) end
         end
-        if self.mode == "en" then self:text("Full dictionary  ›", x, y + px(4), w, px(30), 13, true); y = y + px(32) end
-        if self.mode == "en" then self:hit(left, top, width, y - top, function() self:full() end) end
+        if self.mode == "en" then self:text("All dictionaries  ›", x, y + px(6), w, px(36), 15, true); y = y + px(42) end
+        if self.mode == "en" then self:hit(left, y - px(46), width, px(56), function() self:full() end) end
         local list = {
             {text = "English", full = self.mode == "en", action = function() self:show("en") end},
             {text = "Origin", full = self.mode == "origin", action = function() self:show("origin") end},
@@ -111,7 +119,23 @@ function Pop:build()
     for _, list in ipairs{self.items, self.boxes_, self.hits} do for _, i in ipairs(list) do i.y = i.y + top end end
     self.frame = Geom:new{x = left, y = top, w = width, h = height}
 end
+-- Where the sentence stands on the page, for the grey bars behind it.
+function Pop:places()
+    if self.marks then return self.marks end
+    self.marks = {}
+    local ok, err = pcall(function()
+        local hints, doc = self.ui.inkleaf_hints and package.loaded.inkleaf_hintlib, self.ui.document
+        if not hints or not self.at then return end
+        local from, to = hints.sentence(doc, doc:getCurrentPage(), self.at)
+        if from then self.marks = doc:getScreenBoxesFromPositions(from, to, true) or {} end
+    end)
+    if not ok then print("InkLeaf sentence:", err) end
+    return self.marks
+end
 function Pop:paintTo(bb, x, y)
+    if self.mode == "sentence" and self.ui.view.view_mode == "page" then
+        for _, b in ipairs(self:places()) do bb:darkenRect(x + b.x, y + b.y, b.w, b.h, .18) end
+    end
     local f, line, round = self.frame, self:px(1.5), self:px(5)
     bb:paintRoundedRect(x + f.x, y + f.y, f.w, f.h, WHITE, round)
     bb:paintBorder(x + f.x, y + f.y, f.w, f.h, 2 * line, BLACK, round)
@@ -123,9 +147,10 @@ function Pop:paintTo(bb, x, y)
 end
 function Pop:redraw()
     if self.closed then return end
-    local old = self.frame
+    local old, page = self.frame, self.marked
     self:build()
-    local area = old:combine(self.frame)
+    self.marked = self.mode == "sentence"
+    local area = (page or self.marked) and self.dimen or old:combine(self.frame)
     UI:setDirty("all", function() return "ui", area end)  -- the page shows where the pop-up got smaller
 end
 function Pop:show(mode)
@@ -212,7 +237,7 @@ end
 function Pop:onCloseWidget()
     self.closed = true
     self:free()
-    local area = self.frame
+    local area = self.marked and self.dimen or self.frame
     UI:setDirty(nil, function() return "ui", area end)
 end
 
@@ -224,8 +249,9 @@ function M.open(dictionary, word, boxes, link, close_callback)
     local util = require("ffi/util")
     local s1, u1 = util.gettime()
     local title = ui.doc_props and ui.doc_props.display_title or ""
-    local sentence = ""
+    local sentence, at = "", nil
     if ui.highlight then
+        at = ui.highlight.selected_text and ui.highlight.selected_text.pos0
         local ok, before, after = pcall(ui.highlight.getSelectedWordContext, ui.highlight, 40)
         if ok and before then
             -- Without the word itself the context says nothing.
@@ -234,10 +260,10 @@ function M.open(dictionary, word, boxes, link, close_callback)
     end
     local entry = learn.describe({word}, {sentence})[word]
     if entry.vi == "" and entry.en == "" then return false end
-    sentence = sentence:gsub("[\1\2]", ""):gsub("^… ", ""):gsub(" …$", "")
+    sentence = sentence:gsub("[\1\2]", ""):gsub("^…\194\160", ""):gsub("\194\160…$", "")
     ui:handleEvent(Event:new("WordLookedUp", word, title))
     local pop = Pop:new{ui = ui, dictionary = dictionary, highlight = dictionary.highlight, word = word, entry = entry, title = title,
-        boxes = boxes, link = link, close_callback = close_callback, sentence = sentence, saved = learn.has(word)}
+        boxes = boxes, link = link, close_callback = close_callback, sentence = sentence, at = at, saved = learn.has(word)}
     UI:show(pop, "ui", pop.frame)
     local s2, u2 = util.gettime()
     print(string.format("InkLeaf lookup: %.0f ms", tonumber(s2 - s1) * 1000 + tonumber(u2 - u1) / 1000))

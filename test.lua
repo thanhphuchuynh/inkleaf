@@ -2,7 +2,7 @@
 local home=assert(os.getenv("KO_HOME"))
 assert(home=="build")
 local path="/mnt/us/documents/"
-for _,n in ipairs{"reading.tsv","study.tsv","goal","reviews.tsv"} do os.remove(home.."/"..n) end
+for _,n in ipairs{"practice","reading.tsv","study.tsv","goal","reviews.tsv"} do os.remove(home.."/"..n) end
 local titles={"After the Rain","Autumn Letters","City Atlas","Cobalt","East by Sea",
     "Field Notes","Last Light","Little Islands","North Wind","On Paper","Tiếng Việt"}
 local f=assert(io.open(home.."/catalog","wb"))
@@ -45,6 +45,7 @@ learn.import=function() return 0 end
 dofile=function(path) if path:find("learn.lua",1,true) then return learn end; return realDofile(path) end
 p.pluginloader={loadPlugins=function() return {} end}
 p["ui/widget/textboxwidget"]=obj:extend{PTF_HEADER="",PTF_BOLD_START="",PTF_BOLD_END="",
+    getSize=function() return {w=40,h=22} end,
     paintTo=function(t) painted[t.text]=true end,free=function() end}
 p["ui/renderimage"]={scaleBlitBuffer=function() return img end}
 p["document/documentregistry"]={openDocument=function()
@@ -65,18 +66,18 @@ do
     ffi.cdef(assert(io.open("shelf.h")):read("*a"))
     local lib,lua=ffi.load("build/shelf.so"),dofile("package/inkleaf/shelf.lua")
     local nodes,cases=ffi.new("InkNode[128]"),0
+    local c=ffi.new("InkState")
     for tab=0,3 do for filter=0,3 do for count=0,9 do for _,rows in ipairs{4,7,9} do for flag=0,1 do
-        local pct=({0,1,68,100})[filter+1]
-        local st={tab=tab,sort=filter%2,goal=({10,20,37,45})[filter+1],week={},today=count%7,chips=count%5,chip=filter,shelved=flag,confirm=filter%2,page=1,pages=2,count=count,rows=rows,has_last=flag,recent=flag,compact=flag,progress={[0]=pct}}
-        local c=ffi.new("InkState",tab,filter%2,1,2,count,rows,flag,flag,flag)
-        c.progress[0]=pct
-        c.goal=st.goal
-        for _,k in ipairs{"today","chips","chip","shelved","confirm"} do c[k]=st[k] end
-        for i=0,6 do st.week[i]=i*count; c.week[i]=i*count end
+        local st={tab=tab,sort=filter%2,page=1,pages=1+flag,count=count,rows=rows,has_last=flag,goal=({10,20,37,45})[filter+1],
+            today=count%7,chips=count%5,chip=filter,shelved=flag,confirm=filter%2,practice=filter%3,result=filter%3,digits=flag,finished=filter*333+flag}
+        local progress,week={[0]=({0,1,68,100})[filter+1]},{}
+        c.progress[0]=progress[0]
+        for i=0,6 do week[i]=i*count; c.week[i]=i*count end
         -- Learning views share the other fields, so vary them together.
-        for _,view in ipairs(tab==2 and {0,1,2,3,4,5,6,7} or tab==1 and {0,8,9,10} or {0}) do
+        for _,view in ipairs(tab==2 and {0,1,2,3,4,5,6,7,11} or tab==1 and {0,8,9,10} or {0}) do
         st.view,st.due,st.saved,st.list,st.learned=view,count*flag,count,filter%3,flag
-        c.view,c.due,c.saved,c.list,c.learned=view,count*flag,count,filter%3,flag
+        for k,v in pairs(st) do if type(v)=="number" then c[k]=v end end
+        st.progress,st.week=progress,week
         local list,n=lua.layout(st)
         assert(n==lib.ink_layout(c,nodes,128))
         for i=0,n-1 do
@@ -131,6 +132,26 @@ end
 assert(library.title("in-search-of-the-visual-learner")=="In search of the visual learner")
 assert(library.title("Hacking- The Art (2nd ed. 2008) - Erickson.pdf-cdeKey_GMSOTPMZ")=="Hacking- The Art (2nd ed. 2008) - Erickson")
 assert(library.title("[X - X] Harry Potter&_039_s Stone{J.K.}{11} libgen")=="Harry Potter's Stone")
+assert(library.title("Atomic Habits by James Clear (James Clear) (books-here.com)")=="Atomic Habits" and library.title("Educated [eBook]")=="Educated")
+assert(library.shelf("/mnt/us/documents/tiengviet/a.epub")=="Tiếng Việt" and library.shelf("/mnt/us/documents/my_books/a.epub")=="My books")
+assert(library.mark("Tiếng Việt","vie")=="Tiếng \3Việ\4t" and library.mark("Dune","x")=="Dune")
+-- The built-in dictionary, and typing practice.
+do
+    local hints=dofile("package/inkleaf/hints.lua")
+    learn.root=function(w) return hints.base(w,hints.load()) end; learn.class=hints.class
+    assert(#learn.find("zzzz")==0 and #learn.find("aaaa")==0 and learn.find("Obvious")[1].vi:find("^rõ ràng") and #learn.find("a")>0)
+    local last; for line in io.lines(home.."/words.tsv") do local w=line:match("^[^\t]+"); assert(not last or last<=w,w); last=w end
+    assert(#learn.find(last)>0 and learn.known("Dogs") and not learn.known("Piter"))
+    local lookup=learn.lookup; learn.lookup=function() return {} end
+    local e=learn.describe({"tried","commitment","drills","whisper"},{"Paul \1tried\2 to","","two \1drills\2 x","to \1whisper\2"})
+    learn.lookup=lookup
+    assert(e.tried.form=="try" and e.tried.vi:find("^cố gắng") and e.tried.en:find("effort") and e.commitment.vi:find("^sự cam kết") and e.whisper.kind=="động từ" and e.whisper.level=="B1")
+    local c={word="commitment",sentence="Learning takes \1commitments\2.",streak=2,vi="x",en=""}
+    assert(learn.types(c,0) and not learn.types(c,1) and learn.mask("A commitment is a promise.",c)=="A ____ is a promise.")
+    assert(learn.gap(c,"com",0)=="Learning takes \1com_\2." and learn.gap(c,"",2)==c.sentence and learn.right(c,"Commitments") and learn.right(c,"commitment") and not learn.right(c,"comit"))
+    c.streak=1; assert(not learn.types(c,0) and learn.types(c,2)); c.sentence="\1well-known\2"; assert(not learn.types(c,2))
+    local near=learn.sentence("one two","three","four five"); assert(near=="…\194\160one two \1three\2 four five\194\160…",near)
+end
 assert(library.title("Bo Gia - Mario Puzo (11)")=="Bo Gia - Mario Puzo" and library.title("A (2009)")=="A (2009)")
 assert(library.fold("Kiếm Lai ĐƯỜNG")=="kiem lai duong")
 do local r=io.open(home.."/reading.tsv","wb"); r:write(path.."Cobalt.epub\tCobalt Blue\t300\t120\n"); r:close() end
@@ -147,7 +168,7 @@ fm:showFiles()
 assert(#screen.visible==4)
 for i=1,4 do assert(scheduled)() end
 paint()
-assert(painted["Cobalt"] and painted["68% read"] and painted["Sample Author"])
+assert(painted["Cobalt"] and painted["68%"] and painted["Sample Author"])
 tap(.35,.95)
 assert(screen.state.pages==2)
 screen:onShelfSwipe(nil,{direction="west"})
@@ -156,23 +177,23 @@ assert(opened==path.."Little Islands.epub" and not screen)
 fm:showFiles()
 tap(.93,.04)                                 -- search
 assert(screen.state.view==9 and screen.state.count==0)
-for _,at in ipairs{{.455,.677},{.74,.677},{.265,.677}} do tap(at[1],at[2]) end
-assert(screen.state.count==1 and painted["tie_"] and painted["Tiếng Việt"])
-tap(.8,.85); assert(painted["ti_"]); tap(.45,.94); tap(.45,.59)
-assert(painted["ti 5_"] and painted["No books found"]); tap(.8,.94); assert(painted["Type a title"])
-for _,at in ipairs{{.455,.677},{.74,.677},{.265,.677}} do tap(at[1],at[2]) end
+for _,at in ipairs{{.45,.678},{.735,.678},{.26,.678}} do tap(at[1],at[2]) end
+assert(screen.state.count==1 and painted["tie|"] and painted["Tiếng Việt"])
+tap(.8,.85); assert(painted["ti|"]); tap(.45,.93); tap(.1,.93); assert(painted["5"]); tap(.45,.678); tap(.1,.93)
+assert(painted["ti 5|"] and painted["No title contains “ti 5”."]); tap(.87,.13); assert(painted["Type part of a title"])
+for _,at in ipairs{{.45,.678},{.735,.678},{.26,.678}} do tap(at[1],at[2]) end
 tap(.4,.21)
 assert(opened==path.."Tiếng Việt.pdf")
-fm:showFiles(); tap(.93,.04); tap(.72,.17)   -- shelves
+fm:showFiles(); tap(.93,.04); tap(.87,.12)   -- shelves
 assert(screen.state.view==8 and screen.state.count==2 and painted["Other"] and painted["11 books"])
-tap(.2,.25); assert(screen.state.view==0 and screen.state.shelved==1 and screen.state.chip==1 and painted["Other progress  ›"] and painted["New"])
-tap(.2,.17); assert(screen.state.sort==1 and painted["Sorted by title  ›"]); tap(.2,.17)
+tap(.2,.25); assert(screen.state.view==0 and screen.state.shelved==1 and screen.state.chip==1 and painted["Other progress  ›"] and painted["New"] and painted["11 books"]==nil)
+tap(.2,.2); assert(screen.state.sort==1 and painted["Sort:  Title"]); tap(.2,.2)
 learn.cards[1]={word="x",due=1,streak=0,reviews=0,last=0,book="Cobalt Blue",ipa="",kind="",vi="",en="",origin="",sentence=""}
-tap(.72,.17)                                 -- shelf progress
-assert(screen.state.view==10 and painted["Other"] and painted["0 / 11"] and painted["150"] and painted["Reading now, 1 word saved"] and painted["Continue: Cobalt"])
+tap(.72,.2)                                  -- shelf progress
+assert(screen.state.view==10 and painted["Other"] and painted["0 of 11 finished"] and painted["150 words per minute"] and painted["68%, 1 word saved"] and painted["Continue: Cobalt"])
 learn.cards[1]=nil
-tap(.5,.27); assert(opened==path.."Cobalt.epub" and not screen)
-fm:showFiles(); tap(.93,.04); tap(.1,.11); assert(screen.state.shelved==0 and painted["Other"] and painted["All shelves  ›"])
+tap(.5,.23); assert(opened==path.."Cobalt.epub" and not screen)
+fm:showFiles(); tap(.93,.04); tap(.1,.11); assert(screen.state.shelved==0 and painted["Other"] and painted["11 books"])
 tap(.2,.25)
 fm:showFiles()
 tap(.12,.96)
@@ -181,20 +202,22 @@ assert(not screen and opened:match("Cobalt") and not scheduled)
 fm:showFiles()
 learn.log(125,3)                             -- two minutes of reviews, three lookups
 tap(.62,.96); tap(.62,.52)
-assert(painted["2h 00m"] and painted["7 min"] and painted["3"] and painted["0 of 0"])
-tap(.93,.04); assert(painted["7 OF 20 MIN TODAY"] and painted["Goal reached yesterday"] and painted["THIS WEEK"]); tap(.6,.79)
-assert(screen.state.view==7 and painted["20"] and painted["7"]); tap(.15,.35); assert(screen.state.goal==10 and painted["3 min to go today"]==nil)
-tap(.62,.35); assert(screen.state.goal==30 and painted["23 min to go today"]); tap(.38,.35)
+assert(painted["2h 00m"] and painted["7 min"] and painted["3"] and painted["0 words"] and painted["Speed in Cobalt"] and painted["150 words a minute"])
+tap(.93,.04); assert(painted["goal 20 min a day"] and painted["This week"] and painted["Cards and typing"])
+tap(.5,.35); assert(painted["Cards only"]); tap(.5,.35); assert(painted["Typing only"]); tap(.5,.35); assert(learn.practice()==0); tap(.5,.86)
+assert(screen.state.view==7 and painted["20"] and painted["7"] and (painted["1 of 1 day reached"] or screen.state.today>0)); tap(.15,.36); assert(screen.state.goal==10)
+tap(.62,.36); assert(screen.state.goal==30); tap(.38,.36)
 tap(.88,.96)
 settings.vocabulary_builder.enabled=false; settings.dicts_order={}
-assert(painted["Word"])
-for _,y in ipairs{.16,.235,.31,.457,.53,.65,.725} do tap(.7,y) end
-assert(settings.inkleaf_compact and settings.inkleaf_covers==false and settings.inkleaf_hints==3)
-assert(settings.screensaver_type=="cover" and settings.inkleaf_sleep_word==false and settings.vocabulary_builder.enabled and next(settings.dicts_order) and settings.inkleaf_english_first)
-tap(.7,.53); assert(settings.screensaver_type=="disable" and painted["Standard"]); tap(.7,.53); assert(settings.inkleaf_sleep_word==true)
-tap(.7,.53); tap(.7,.383); assert(screen.state.view==7 and screen.state.tab==2)
+assert(painted["A word to remember"] and painted["B2 and harder"] and painted["Vietnamese"])
+for _,y in ipairs{.18,.264,.348,.432,.654,.738} do tap(.7,y) end
+assert(settings.inkleaf_covers==false and settings.inkleaf_hints==3 and learn.practice()==1); learn.setPractice(0)
+assert(settings.screensaver_type=="cover" and settings.inkleaf_sleep_word==false and settings.vocabulary_builder.enabled and settings.inkleaf_english_first)
+tap(.7,.432); assert(next(settings.dicts_order) and not settings.inkleaf_english_first); tap(.7,.432)
+tap(.7,.654); assert(settings.screensaver_type=="disable" and painted["Standard"]); tap(.7,.654); assert(settings.inkleaf_sleep_word==true)
+tap(.7,.654); tap(.7,.516); assert(screen.state.view==7 and screen.state.tab==2)
 tap(.35,.96)
-assert(screen.state.rows==9)
+assert(screen.state.rows==7)
 -- Review in the KOReader shelf, and the same file read back by the native one.
 os.remove(home.."/reviews.tsv"); os.remove(home.."/cards.tsv")
 local lines={}
@@ -206,22 +229,35 @@ end
 local f=assert(io.open(home.."/cards.tsv","wb")); f:write(table.concat(lines,"\n"),"\n"); f:close()
 tap(.6,.96); assert(screen.state.due==12 and screen.state.view==0)
 tap(.5,.26); assert(screen.state.view==1 and painted["word1"] and painted["1 of 10"])
-tap(.5,.9); paint(); assert(painted["nghĩa 1"] and painted["again in 30 min"])
+tap(.5,.9); assert(painted["nghĩa 1"] and painted["again in 30 min"])
 tap(.2,.9)                                   -- forgot: comes back at the end
 for i=1,10 do tap(.5,.9); tap(.8,.9) end
 paint(); assert(screen.state.view==3 and painted["10"] and painted["9"] and painted["now"] and screen.state.due==2)
-tap(.3,.9); assert(screen.state.tab==0); tap(.6,.96); tap(.5,.43)
+tap(.3,.91); assert(screen.state.tab==0); tap(.6,.96); tap(.5,.43); tap(.8,.12)
 assert(screen.state.view==4 and screen.state.count==1,"learned list")
-tap(.5,.2); assert(screen.state.view==5 and screen.state.learned==1 and painted["WORD ORIGIN"] and painted["from Latin"]); tap(.93,.04); tap(.5,.12)
+tap(.5,.2); assert(screen.state.view==5 and screen.state.learned==1 and painted["Word origin"] and painted["from Latin"]); tap(.93,.04); tap(.5,.12)
 assert(screen.state.count==7); tap(.9,.87); assert(screen.state.page==2 and screen.state.count==4)
 tap(.5,.2); tap(.75,.92); assert(screen.state.view==4 and #learn.list(2,os.time())==2,"know this word")
 tap(.5,.2); tap(.2,.92); assert(painted["Tap again to remove"] and #learn.cards==12); tap(.5,.5); assert(screen.state.view==5 and #learn.cards==12)
 tap(.2,.92); tap(.2,.92); assert(screen.state.view==4 and #learn.cards==11,"remove")
-tap(.93,.04); tap(.6,.52); assert(screen.state.view==6 and painted["Active days"]); tap(.93,.04)
+tap(.93,.04); tap(.6,.52); assert(screen.state.view==6 and painted["Days with reading"]); tap(.93,.04)
+-- Typing: a wrong word comes back, the right one moves on.
+learn.setPractice(2)
+learn.cards[1].due,learn.cards[1].streak=1,2
+for i=2,#learn.cards do learn.cards[i].due=os.time()+9000 end
+learn.cards[1].word,learn.cards[1].sentence,learn.cards[1].en="sea","The \1sea\2 is here.","The sea is salt water."
+tap(.35,.96); tap(.6,.96); tap(.5,.26)
+assert(screen.state.view==11 and painted["The ______ is here."] and painted["The ____ is salt water."] and painted["1 of 1"])
+tap(.16,.76); assert(painted["The s_ is here."]==nil); tap(.9,.85); tap(.2,.76); tap(.26,.678); assert(painted["The se_ is here."],"typing")
+tap(.5,.93); assert(painted["Not quite. Look at the spelling."] and painted["You typed: se"] and painted["The sea is here."])
+tap(.5,.9); assert(screen.state.view==11 and learn.cards[1].streak==0)
+tap(.8,.58); assert(painted["This is the word."]); tap(.5,.9); tap(.1,.58); assert(painted["The s_ is here."])
+tap(.26,.678); tap(.1,.76); tap(.5,.93); assert(painted["Correct"] and painted["Again in 30 min"]); tap(.93,.04)
+assert(screen.state.view==0 and learn.cards[1].streak==1,"checked answer counts when stopping")
 local after=io.open(home.."/after.tsv","wb")
 for _,c in ipairs(learn.cards) do after:write(c.word,"\t",c.due,"\t",c.streak,"\n") end
 after:close()
-tap(.93,.04)
+tap(.1,.96); tap(.93,.04)
 assert(quit)
 
 -- State handoff to the native home screen.
@@ -229,8 +265,8 @@ dofile("package/inkleaf/patches/8-inkleaf-state.lua")
 local state=assert(io.open(home.."/home.state")):read("*a")
 assert(state:find("\nread\t"..path.."Cobalt.epub\t68\t1\t0\nday\t"..today.."\t5\n",1,true),state)
 assert(state:find("history\t1\n",1,true)==1 and state:find("\nbook\t"..path.."Cobalt.epub\t68\t",1,true),state)
-assert(state:find("\nstats\t1\t5\t2h 00m\t0h 05m\t"..os.date("%Y-%m-%d").."\n",1,true),state)
-assert(state:find("\noptions\t1\t0\t1\n",1,true),state)
+assert(state:find("\nstats\t1\t5\t2h 00m\t5 min\t"..os.date("%Y-%m-%d").."\n",1,true),state)
+assert(state:find("\noptions\t0\t0\t1\t0\n",1,true),state)
 
 -- Early patch: every native result, including failure.
 p["ffi/util"]={gettime=function() return 5,0 end}

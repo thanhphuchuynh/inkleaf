@@ -5,7 +5,7 @@ local M = {cards = {}}
 local home = os.getenv("KO_HOME")
 local cardsFile, reviewsFile, studyFile = home.."/cards.tsv", home.."/reviews.tsv", home.."/study.tsv"
 local database = home.."/settings/vocabulary_builder.sqlite3"
-local LEARNED, KNOWN, SESSION = 6, 8, 10
+local LEARNED, KNOWN, SESSION, TYPED = 6, 8, 10, 2
 M.LEARNED = LEARNED
 local intervals = {[0] = 5*60, 30*60, 12*3600, 24*3600, 48*3600, 96*3600, 7*86400, 15*86400}
 
@@ -46,6 +46,46 @@ function M.apply(card, kind, time)
     else card.streak = 0 end
     card.reviews = math.max(0, card.reviews + (kind == "forgot" and -1 or 1))
     card.due, card.last = time + M.interval(card.streak), time
+end
+
+-- InkLeaf's own dictionary (see dictionary.py): sorted lines, so a binary search reads
+-- a few hundred bytes. Returns a list of entries, the usual part of speech first.
+local names = {n = "danh từ", v = "động từ", a = "tính từ", r = "trạng từ", p = "giới từ", c = "liên từ", o = "đại từ", i = "thán từ",
+    d = "từ hạn định", m = "số từ", h = "", t = "trợ từ"}
+local CEFR = {[0] = "", "B1", "B2", "C1", "C2"}
+local book, size
+function M.find(word)
+    local out = {}
+    word = word:lower()
+    if not book then
+        book = io.open(home.."/words.tsv", "rb")
+        if not book then return out end
+        size = book:seek("end")
+    end
+    local low, high = 0, size  -- the first line for `word` starts in this range
+    while high - low > 1 do
+        local mid = math.floor((low + high) / 2)
+        book:seek("set", mid)
+        book:read("*l")
+        local line = book:read("*l")
+        if line and line:match("^[^\t]*") < word then low = mid else high = mid end
+    end
+    book:seek("set", low)
+    if low > 0 then book:read("*l") end
+    for line in book:lines() do
+        local w, pos, level, ipa, vi, en = line:match("^([^\t]*)\t(%a)\t(%d?)\t([^\t]*)\t([^\t]*)\t(.*)$")
+        if w == word then
+            local e = {class = pos, kind = names[pos] or "", level = CEFR[tonumber(level)] or "", ipa = ipa, vi = vi, list = {}}
+            for v in en:gmatch("[^|]+") do e.list[#e.list + 1] = v end
+            out[#out + 1] = e
+        elseif not w or w > word then break end
+    end
+    return out
+end
+-- Is this a word we can explain? Names of people and places are not.
+function M.known(word)
+    for _, v in ipairs(M.forms(word)) do if M.find(v)[1] then return true end end
+    return false
 end
 
 -- n, v, a or r (adverb) from a Vietnamese or English part of speech.
@@ -134,7 +174,8 @@ function M.sentence(before, word, after)
         if c ~= "" and not c:find("^[%s%p]") and not c:find("^[”’…—]") then c = " "..c end
         return a.."\1"..b.."\2"..c
     end
-    return glue(start or (before ~= "" and "… "..trim(before) or ""), word, stop or (after ~= "" and after:gsub("%s+$", "").." …" or ""))
+    -- A no-break space keeps "…" on the line of the word next to it.
+    return glue(start or (before ~= "" and "…\194\160"..trim(before) or ""), word, stop or (after ~= "" and after:gsub("%s+$", "").."\194\160…" or ""))
 end
 
 local function base(word)
@@ -190,7 +231,7 @@ function M.lookup(words, wants)
 end
 -- Forms to try, best first. M.root (set with the hints) also knows irregular forms:
 -- "tried" is a form of "try" before it is an adjective.
-local function forms(word)
+function M.forms(word)
     local out, seen = {}, {}
     local function add(v) if v and not seen[v] then seen[v] = true; out[#out + 1] = v end end
     local root, verb
@@ -202,29 +243,47 @@ local function forms(word)
     if not root then for _, v in ipairs(base(word)) do add(v) end end
     return out
 end
--- One entry per word: each part comes from the first form that has it. The sentences,
--- with the word between \1 and \2, help to pick between noun and verb.
+-- One entry per word. InkLeaf's dictionary comes first; the installed ones add the origin
+-- and whatever is missing. The sentences, with the word between \1 and \2, help to pick
+-- between noun and verb.
 function M.describe(words, sentences)
-    local tries, wants, out = {}, {}, {}
+    local tries, wants, out, class = {}, {}, {}, {}
     for i, w in ipairs(words) do
         local text = sentences and sentences[i] or ""
         local before, after = text:match("([%a']+) \1"), text:match("\2 ([%a']+)")
         local want = M.class and M.class(w:lower(), before and before:lower(), after and after:lower())
-        for _, v in ipairs(forms(w)) do tries[#tries + 1] = v; wants[#tries] = want end
+        local e = {ipa = "", kind = "", vi = "", en = "", origin = "", level = "", form = w}
+        for _, v in ipairs(M.forms(w)) do
+            tries[#tries + 1] = v
+            wants[#tries] = want
+            local list = not e.list and M.find(v) or {}
+            if list[1] then
+                local best = list[1]
+                for k = #list, 1, -1 do if list[k].class == want then best = list[k] end end
+                e.ipa, e.kind, e.vi, e.level, e.list, e.en, e.form = best.ipa, best.kind, best.vi, best.level, best.list, best.list[1] or "", v
+                class[w] = {want = best.class, other = list}
+            end
+        end
+        out[w] = e
     end
     local found, more = M.lookup(tries, wants), {}
     for _, w in ipairs(words) do
-        local e = {ipa = "", kind = "", vi = "", en = "", origin = "", form = w}
-        for _, v in ipairs(forms(w)) do
+        local e = out[w]
+        local ours = e.list ~= nil
+        for _, v in ipairs(M.forms(w)) do
             local f = found[v]
-            if f and e.vi == "" and f.vi ~= "" then e.ipa, e.kind, e.vi, e.form = f.ipa, f.kind, f.vi, v end
+            if f and e.vi == "" and f.vi ~= "" then
+                e.vi = trim(f.vi:match("^[^;/]+") or f.vi)
+                if not ours then e.ipa, e.kind, e.form = f.ipa, f.kind, v end
+            end
             if f and e.en == "" then e.en = f.en end
             if f and e.origin == "" then e.origin = f.origin end
         end
+        for _, o in ipairs(class[w] and class[w].other or {}) do if e.vi == "" then e.vi = o.vi end end
+        if not e.list or not e.list[1] then e.list = e.en ~= "" and {e.en} or {} end
         -- "see mustache": show that entry instead.
         local other = #e.origin < 60 and e.origin:match("^see (%a+)")
         if other then more[#more + 1] = other; e.see = #more end
-        out[w] = e
     end
     if #more > 0 then
         found = M.lookup(more)
@@ -237,7 +296,7 @@ function M.describe(words, sentences)
     return out
 end
 local function meanings(list)
-    local path, json = home.."/cache/words.json", require("json")
+    local path, json = home.."/cache/meanings.json", require("json")
     local ok, known = pcall(json.decode, read(path) or "")
     if not ok or type(known) ~= "table" then known = {} end
     local missing, sentences = {}, {}
@@ -249,6 +308,7 @@ local function meanings(list)
     end
     if #missing == 0 then return known end
     for w, e in pairs(M.describe(missing, sentences)) do known[w] = e end
+    os.remove(home.."/cache/words.json")  -- before version 0.10
     local good, data = pcall(json.encode, known)
     if good then pcall(write, path, data) end
     return known
@@ -310,7 +370,7 @@ function M.refresh()
     local known, lines = meanings(M.cards), {}
     for _, c in ipairs(M.cards) do
         local e = known[c.word]
-        c.ipa, c.kind, c.vi, c.en, c.origin = clean(e.ipa), clean(e.kind), clean(e.vi), clean(e.en), clean(e.origin)
+        c.ipa, c.kind, c.vi, c.en, c.origin = clean(e.ipa), clean(e.kind..(e.kind ~= "" and (e.level or "") ~= "" and "    " or "")..(e.level or "")), clean(e.vi), clean(e.en), clean(e.origin)
         lines[#lines + 1] = table.concat({clean(c.word), c.due, c.streak, c.reviews, c.last, c.book, c.ipa, c.kind, c.vi, c.en, c.sentence, c.origin}, "\t")
     end
     write(cardsFile, table.concat(lines, "\n").."\n")
@@ -448,6 +508,33 @@ function M.answer(s, kind)
         if not s.missed[card] then s.missed[card] = true; s.misses = s.misses + 1 end
         s.queue[#s.queue + 1] = card
     else s.done = s.done + 1 end
+end
+-- How to practise: 0 cards, then typing for words remembered twice; 1 cards; 2 typing.
+function M.practice() return tonumber((read(home.."/practice") or ""):match("^[012]")) or 0 end
+function M.setPractice(n) pcall(write, home.."/practice", n.."\n") end
+-- The form of the word that stands in its sentence.
+function M.form(card) return card.sentence:match("\1([^\2]*)\2") or card.word end
+function M.types(card, practice)
+    return practice ~= 1 and (practice == 2 or card.streak >= TYPED) and card.vi..card.en ~= "" and #M.form(card) < 20
+        and M.form(card):find("^%a+$") ~= nil
+end
+function M.right(card, text)
+    text = text:lower()
+    return text == M.form(card):lower() or text == card.word:lower()
+end
+-- Hide the answer where a definition uses it.
+function M.mask(text, card)
+    local function stem(w) w = w:lower(); return #w > 3 and w:sub(1, -2) or w end
+    local a, b = stem(card.word), stem(M.form(card))
+    return (text:gsub("%a+", function(w)
+        local low = w:lower()
+        if low:sub(1, #a) == a or low:sub(1, #b) == b then return "____" end
+    end))
+end
+function M.gap(card, text, result)
+    local shown = result ~= 0 and M.form(card) or text == "" and "______" or text.."_"
+    if not card.sentence:find("\1", 1, true) then return "\1"..shown.."\2" end
+    return (card.sentence:gsub("\1[^\2]*\2", function() return "\1"..shown.."\2" end))
 end
 function M.span(seconds)
     if seconds < 3600 then return math.max(1, math.ceil(seconds/60)).." min"

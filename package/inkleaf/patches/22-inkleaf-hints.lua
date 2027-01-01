@@ -17,6 +17,7 @@ if hints and package.loaded.inkleaf_learn then
     learn.root = function(word) return hints.base(word, hints.load()) end
     learn.class = hints.class
 end
+package.loaded.inkleaf_hintlib = hints or nil
 load("page")
 package.loaded.inkleaf_lookup = load("lookup")
 load("sleep")

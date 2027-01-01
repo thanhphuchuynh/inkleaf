@@ -34,9 +34,9 @@ local steps = {
     {1, function() 
         tap(370, 950); shot("3-library")
         tap(890, 40); tap(117, 763); shot("3a-search"); assert(shelf().state.count > 0, "search")  -- "a"
-        tap(890, 40); tap(750, 175); shot("3b-shelves"); tap(300, 250); shot("3d-shelf"); tap(750, 175); shot("3e-progress")
+        tap(890, 40); tap(880, 120); shot("3b-shelves"); tap(300, 250); shot("3d-shelf"); tap(750, 200); shot("3e-progress")
         assert(shelf().state.view == 10); tap(890, 40); tap(100, 115)
-        tap(620, 950); tap(500, 790); shot("3c-goal"); assert(shelf().state.view == 7); tap(890, 40); tap(370, 950)
+        tap(620, 950); tap(500, 855); shot("3c-goal"); assert(shelf().state.view == 7); tap(890, 40); tap(370, 950)
     end},
     {1, function()
         tap(620, 950); shot("4-learn")
@@ -48,11 +48,16 @@ local steps = {
         if os.getenv("HAS_DICT") then assert(names.reluctant.vi:find("miễn cưỡng") and names.drill.en ~= "", "meanings") end
         tap(500, 260); shot("4a-front"); tap(500, 900); shot("4b-back"); tap(800, 900); shot("4c-done")
         assert(s.state.view == 3 and names.drill.streak == 1)
-        tap(500, 900); tap(620, 950); tap(500, 515); shot("4f-stats"); tap(890, 40); tap(500, 360); shot("4d-words"); tap(500, 220); shot("4e-word"); tap(890, 40); tap(890, 40)
+        tap(500, 900); tap(620, 950); tap(500, 515); shot("4f-stats"); tap(890, 40); tap(500, 430); shot("4d-words"); tap(500, 220); shot("4e-word"); tap(890, 40); tap(890, 40)
+        -- Typing, with the keys on the screen.
+        learn.setPractice(2); names.reluctant.due = 1
+        tap(370, 950); tap(620, 950); tap(500, 260); tap(200, 585); tap(260, 678); shot("4g-type"); assert(s.state.view == 11)
+        tap(500, 930); shot("4h-wrong"); assert(s.state.result == 2); tap(500, 900)
+        learn.setPractice(0); tap(890, 40)
     end},
     {1, function() tap(870, 950); shot("5-settings")
-        local rows = {160, 235, 310, 530, 650, 725}
-        for _, y in ipairs(rows) do tap(700, y) end; shot("5a-changed"); tap(700, 530)
+        local rows = {264, 348, 348, 348, 432, 654, 738}
+        for _, y in ipairs(rows) do tap(700, y) end; shot("5a-changed"); tap(700, 654)
         for _, y in ipairs(rows) do tap(700, y) end end},
     {1, function() tap(120, 950) end},
     {1, function() tap(150, 650) end},
@@ -94,7 +99,8 @@ local steps = {
                 found = (found or 0) + 1
                 shot("7-lookup"..found)
                 local word, common = pop.word, learn.isCommon(pop.word)
-                assert(pop.saved == not common and learn.has(word) == pop.saved, "auto-save")
+                local name = word:find("^%u") and not learn.known(word)
+                assert(pop.saved == not (common or name) and learn.has(word) == pop.saved, "auto-save")
                 if found == 1 then
                     pop:show("en"); shot("7a-english"); pop:show("origin"); shot("7b-origin"); pop:show("origin")
                     pop:save(); assert(learn.has(word) == common); pop:save(); assert(learn.has(word) == not common)
@@ -114,6 +120,7 @@ local steps = {
             for w, v in pairs(e) do print("ENTRY", w, v.form, v.kind, v.vi, v.en, v.origin) end
             assert(e.swallow.vi:find("^nuốt") and e.throat.en:find("neck") and e.tried.form == "try" and e.must.vi:find("^phải") or error("meanings"))
             assert(#e.moustache.origin > 40 and e.found.form == "find")
+            assert(e.tried.vi:find("^cố gắng") and e.throat.level == "B2" and e.tried.list[2])
         end
     end},
     {1, function()

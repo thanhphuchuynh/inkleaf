@@ -46,7 +46,7 @@ local function widget(word, sentence)
             t:paintTo(bb, math.floor(w * .1), math.floor(h * .42))
             t:free()
         end
-        line(bb, "Sleeping. Press the power button to wake.", math.floor(h * .92), 14)
+        line(bb, "Press the power button to wake", math.floor(h * .92), 16)
     end
     return W:new{dimen = require("ui/geometry"):new{x = 0, y = 0, w = w, h = h}}
 end
