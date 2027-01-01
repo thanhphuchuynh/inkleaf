@@ -15,9 +15,10 @@ local hints = load("hints")
 if hints and package.loaded.inkleaf_learn then
     local learn = package.loaded.inkleaf_learn
     learn.root = function(word) return hints.base(word, hints.load()) end
-    learn.class = hints.class
+    learn.class, learn.verb = hints.class, hints.isVerb
 end
 package.loaded.inkleaf_hintlib = hints or nil
 load("page")
 package.loaded.inkleaf_lookup = load("lookup")
 load("sleep")
+if hints and package.loaded.inkleaf_lookup and package.loaded.inkleaf_learn then package.loaded.inkleaf_chapter = load("chapter") or nil end

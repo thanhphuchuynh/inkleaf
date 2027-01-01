@@ -457,6 +457,8 @@ struct App {
             st.page = std::max(1, std::min(st.pages, st.page));
             st.count = std::min(7, int(words.size()) - (st.page - 1) * 7);
         }
+        st.phrase = st.view == INK_VIEW_TYPE && card() && Learn::form(*card()).find(' ') != string::npos;
+        st.others = st.view == INK_VIEW_WORD && card() ? int(card()->others(2).size()) : 0;
         st.learned = card() && card()->streak >= Learn::kLearned;
         count = ink_layout(&st, nodes, 128);
     }
@@ -495,7 +497,7 @@ struct App {
             return std::to_string(n) + " of " + std::to_string(st.today + 1) + (st.today ? " days reached" : " day reached");
         }
         if (key == "@list") {
-            static const char *names[] = {"Due", "Learning", "Known"};
+            static const char *names[] = {"Due", "Learning", "Known", "Phrases"};
             return string(names[slot]) + " " + std::to_string(learn.list(slot).size());
         }
         if (key == "@speedname" || key == "@speedlast") {
@@ -530,9 +532,11 @@ struct App {
         if (!c) return "";
         const bool en = englishFirst && !c->en.empty();
         if (key == "@word") return c->word;
+        if (key == "@other") { auto list = c->others(2); return slot < int(list.size()) ? list[slot]->vi : ""; }
         if (key == "@meaning") return c->vi.empty() ? c->en : c->vi;
         if (st.view == INK_VIEW_TYPE) {
             if (key == "@sentence") return Learn::gap(*c, typed, st.result);
+            if (key == "@count") { const string f = Learn::form(*c); return st.phrase ? std::to_string(std::count(f.begin(), f.end(), ' ') + 1) + " words" : ""; }
             if (key == "@letter") return "Show the first letter";
             if (key == "@verdict") return st.result == 1 ? "Correct" : typed.empty() ? "This is the word." : "Not quite. Look at the spelling.";
             if (key == "@typed") return st.result == 1 ? "Again in " + span(interval(c->streak + 1)) : typed.empty() ? "" : "You typed: " + typed;
@@ -709,6 +713,7 @@ struct App {
         } else if (st.view == INK_VIEW_TYPE && a >= INK_KEY && a < INK_KEY_LAYER) {
             if (a == INK_KEY_DELETE) { if (typed.empty()) return false; typed.pop_back(); }
             else if (a < INK_KEY + 26 && typed.size() < 20) typed += char('a' + a - INK_KEY);
+            else if (a == INK_KEY_SPACE && !typed.empty() && typed.size() < 20) typed += ' ';
             else return false;
         } else if (a == INK_LETTER && card()) typed = Learn::lower(Learn::form(*card())).substr(0, 1);
         else if (a == INK_CHECK && card()) {
@@ -716,6 +721,8 @@ struct App {
             st.result = Learn::right(*card(), typed) ? 1 : 2;
         } else if (a == INK_UNKNOWN) { typed.clear(); st.result = 2; }
         else if (a == INK_NEXTCARD && st.result && card()) { learn.answer(st.result == 1); nextCard(); }
+        else if (a >= INK_USE && a < INK_USE + 2 && st.view == INK_VIEW_WORD && card() && a - INK_USE < st.others)
+            learn.choose(learn.cards[word], card()->others(2)[a - INK_USE]->vi);
         else if (a == INK_PRACTICE) {
             st.practice = (st.practice + 1) % 3;
             if (FILE *f = fopen((root + "/practice").c_str(), "wb")) { fprintf(f, "%d\n", st.practice); fclose(f); }
@@ -751,7 +758,7 @@ struct App {
         } else if (a == INK_READ && !recent.empty()) {
             action = "open";
             target = recent[0].path;
-        } else if (a >= INK_LIST && a < INK_LIST + 3) {
+        } else if (a >= INK_LIST && a < INK_LIST + 4) {
             st.list = a - INK_LIST;
             st.view = INK_VIEW_WORDS;
             st.page = 1;

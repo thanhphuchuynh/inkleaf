@@ -877,7 +877,7 @@ bow	1	n
 bowl	0	n
 box	0	n
 boxer	2	n
-boxing	1	n	môn quyền Anh
+boxing	0	n
 boy	0	n
 boyfriend	0	n
 bra	0	n
@@ -990,7 +990,7 @@ burglary	2	n	vụ trộm
 burgle	2	v	ăn trộm
 burial	2	n	sự chôn cất
 burn	0	n
-burning	1	a	đang cháy
+burning	0	a
 burst	1	v	nổ tung
 bury	0	v
 bus	0	n
@@ -1332,7 +1332,7 @@ closeness	3	n
 closure	2	n	sự đóng cửa
 cloth	0	n
 clothes	0	n
-clothing	2	n
+clothing	0	n
 cloud	0	n
 cloudy	0	a
 clown	0	n
@@ -1886,7 +1886,7 @@ data	2	n	dữ liệu
 database	2	n	cơ sở dữ liệu
 date	0	n
 dated	2	a	lỗi thời
-dating	1	n	sự hẹn hò
+dating	0	n
 daughter	0	n
 daunt	3	v	làm nản lòng
 daunting	3	a	gây nản lòng
@@ -2753,7 +2753,7 @@ expand	1	v
 expansion	2	n	sự mở rộng
 expect	0	v
 expectation	2	n	sự mong đợi
-expected	2	a	được mong đợi
+expected	0	a
 expedite	3	v	đẩy nhanh
 expedition	2	n	cuộc thám hiểm
 expense	1	n	chi phí
@@ -2943,14 +2943,14 @@ fifth	1	n
 fifty	0	-
 fight	0	n
 fighter	0	n
-fighting	2	n	cuộc chiến đấu
+fighting	0	n
 figurative	2	a	nghĩa bóng
 figuratively	4	r	theo nghĩa bóng
 figure	0	n
 file	0	n
 filial	2	a	hiếu thảo
 fill	0	v
-filling	1	n	nhân bánh
+filling	0	n
 film	0	n
 filter	1	n	bộ lọc		lọc
 final	0	a
@@ -2959,7 +2959,7 @@ finance	1	v	tài chính
 financial	1	a	thuộc tài chính
 financially	2	r	về tài chính
 find	0	v
-finding	1	n	phát hiện
+finding	0	n
 fine	0	a
 finely	2	r	mịn
 finger	1	n
@@ -2985,7 +2985,7 @@ fit	0	a
 fitness	1	n	sự khỏe khoắn
 five	0	-
 fix	0	n
-fixed	2	a	cố định
+fixed	0	a
 fixture	3	n	đồ đạc cố định
 flag	0	n
 flagging	4	a	đuối sức
@@ -3399,7 +3399,7 @@ grounds	3	n	căn cứ
 group	0	n
 grouping	1	n	sự phân nhóm
 grow	0	v
-growing	2	a	đang tăng
+growing	0	a
 growth	1	n	sự tăng trưởng
 gruelling	3	a	mệt nhoài
 gruesome	3	a	ghê rợn
@@ -3821,7 +3821,7 @@ improbable	2	a	khó xảy ra
 improper	1	a	không phù hợp
 improperly	2	r	không đúng cách
 improve	0	v
-improved	2	a	được cải thiện
+improved	0	a
 improvement	1	n	sự cải thiện
 improvisational	4	a
 impulse	2	n	sự bốc đồng
@@ -3842,7 +3842,7 @@ incise	4	v	rạch
 incision	3	n	vết rạch
 incisor	3	n	răng cửa
 include	0	v
-including	1	-	bao gồm
+including	0	-
 inclusion	3	n	sự bao gồm
 inclusive	3	a	bao gồm cả
 inclusively	3	r	toàn diện
@@ -4216,7 +4216,7 @@ kick	0	n
 kid	0	n
 kill	0	v
 killer	0	n
-killing	1	n
+killing	0	n
 kilo	0	n
 kilogram	0	n
 kilogramme	0	n
@@ -4245,7 +4245,7 @@ know	0	v
 knowingly	2	r	cố ý
 knowledge	0	n
 knowledgeable	3	a	am hiểu
-known	2	a	được biết đến
+known	0	a
 lab	1	n
 label	2	n
 labor	0	n
@@ -4323,7 +4323,7 @@ lean	1	a	dựa vào			gầy
 leap	1	v
 learn	0	v
 learner	0	n
-learning	2	n	việc học
+learning	0	n
 lease	2	n
 leash	2	n	dây dắt chó
 least	0	-
@@ -4571,7 +4571,7 @@ marginally	3	r	một chút
 marine	1	a	thuộc biển
 mariner	4	n
 mark	0	n
-marked	1	a	rõ rệt
+marked	0	a
 market	0	n
 marketability	4	n	khả năng bán được
 marketing	2	n
@@ -4872,7 +4872,7 @@ move	0	n
 movement	1	n	sự chuyển động
 mover	2	n	người khởi xướng
 movie	0	n
-moving	2	a	-
+moving	0	a
 mrs	0	n
 much	0	r
 mud	1	n	bùn
@@ -5169,7 +5169,7 @@ onto	1	-	lên trên
 opacity	4	n	độ mờ
 opaque	4	a
 open	0	a
-opening	1	n	-
+opening	0	n
 openly	2	r
 opera	0	n
 operate	0	v
@@ -5313,7 +5313,7 @@ pack	0	n
 package	1	n	gói hàng
 packed	2	a	chật kín
 packet	2	n	gói nhỏ
-packing	1	n	việc đóng gói
+packing	0	n
 pad	2	n	miếng đệm
 paddle	1	n	mái chèo
 page	0	n
@@ -5371,7 +5371,7 @@ pardon	0	n
 parent	0	n
 parental	1	a	thuộc cha mẹ
 park	0	n
-parking	1	n	việc đỗ xe
+parking	0	n
 parliament	2	n
 parochial	4	a	hẹp hòi
 parrot	1	n	con vẹt
@@ -5603,7 +5603,7 @@ plain	1	a	đơn giản	đồng bằng
 plan	0	n
 plane	0	n
 planet	0	n
-planning	2	n	việc lập kế hoạch
+planning	0	n
 plant	0	n
 plaque	3	n	bảng
 plaster	3	n	thạch cao
@@ -5787,7 +5787,7 @@ preoccupation	4	n
 preoccupy	2	v
 preparation	1	n	sự chuẩn bị
 prepare	0	v
-prepared	1	a
+prepared	0	a
 preposition	1	n	giới từ
 preschool	1	a	trường mầm non
 prescribe	2	v	kê đơn
@@ -6278,7 +6278,7 @@ reluctantly	3	r
 rely	1	v	dựa vào
 remain	0	v
 remainder	1	n
-remaining	2	a
+remaining	0	a
 remains	2	n	còn lại	phần còn lại
 remark	1	v	nhận xét
 remarkable	1	a
@@ -6492,7 +6492,7 @@ rocket	2	n	tên lửa
 rocky	2	a	nhiều đá
 role	0	n
 roll	0	n
-rolling	1	a	nhấp nhô
+rolling	0	a
 romance	0	n
 romantic	0	a
 romp	4	v
@@ -6610,7 +6610,7 @@ saucer	1	n
 sauna	3	n
 sausage	0	n
 save	0	v
-saving	2	n
+saving	0	n
 savings	2	n	tiền tiết kiệm
 saw	0	n
 say	0	v
@@ -6753,7 +6753,7 @@ session	1	n
 set	0	n
 setback	2	n	trở ngại
 settee	3	n	ghế sofa
-setting	1	n	bối cảnh
+setting	0	n
 settle	1	v	định cư
 settlement	1	n	khu định cư
 settler	1	n	người định cư
@@ -6815,7 +6815,7 @@ shocked	1	a	bị sốc
 shocking	1	a	gây sốc
 shoe	0	n
 shoot	0	v
-shooting	2	n	vụ bắn súng
+shooting	0	n
 shop	0	n
 shopkeeper	2	n	chủ cửa hàng
 shoplift	2	v	ăn cắp ở cửa hàng
@@ -7101,7 +7101,7 @@ speed	0	n
 speeder	2	n	người lái quá tốc độ
 spell	0	n
 spellbound	2	a	say mê
-spelling	1	n	chính tả
+spelling	0	n
 spend	0	v
 sphere	1	n	hình cầu
 spice	1	n	gia vị
@@ -7174,7 +7174,7 @@ stamp	0	n
 stand	0	n
 standard	1	n	tiêu chuẩn
 standby	2	a	dự phòng
-standing	4	n	-
+standing	0	n
 standstill	2	n	sự đình trệ
 stanza	2	n	khổ thơ
 staple	3	n	chủ yếu
@@ -7562,7 +7562,7 @@ taxi	0	n
 tea	0	n
 teach	0	v
 teacher	0	n
-teaching	1	n	việc giảng dạy
+teaching	0	n
 team	0	n
 teammate	1	n
 teamwork	1	n	làm việc nhóm
@@ -7727,7 +7727,7 @@ time	0	n
 timeless	2	a	vượt thời gian
 timeliness	2	n	sự đúng lúc
 timely	1	a
-times	2	-	-
+times	0	-
 timetable	0	n
 timid	3	a
 timidity	4	n	sự rụt rè
@@ -7907,7 +7907,7 @@ truth	0	n
 truthful	2	a	trung thực
 truthfulness	2	n	sự trung thực
 try	0	n
-trying	3	a	-
+trying	0	a
 tub	2	n	bồn
 tube	0	n
 tuberculosis	2	n
@@ -7926,7 +7926,7 @@ turbulent	2	a
 turkey	0	n
 turmoil	3	n	sự hỗn loạn
 turn	0	n
-turning	1	n	-
+turning	0	n
 turret	4	n
 turtle	1	n	con rùa
 tutor	2	n	gia sư		dạy kèm
@@ -8488,7 +8488,7 @@ work	0	n
 workaholic	2	a	người nghiện việc
 workbench	2	n
 worker	0	n
-working	1	a	đang làm việc
+working	0	a
 workman	2	n
 workout	1	n	buổi tập
 workplace	1	n
@@ -8503,7 +8503,7 @@ worn	1	a	bị mòn
 wornout	2	a	mòn rách
 worried	0	a
 worry	0	n
-worrying	2	a	đáng lo
+worrying	0	a
 worse	0	a
 worsen	2	v	làm tệ hơn
 worship	2	n	thờ phụng

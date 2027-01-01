@@ -25,6 +25,8 @@ for entry in re.split(r"[;\n]", Path(__file__).with_name("glosses.txt").read_tex
     others = dict(o.split(":", 1) for o in others)
     fixed[word] = "\t".join([main, others.get("n", ""), others.get("v", ""), others.get("a", "")]).rstrip("\t")
 for w in sorted(set(fixed) - set(words)): print("not in the word list:", w)
+# As easy as the word they come from.
+for w in """boxing burning clothing dating fighting filling finding growing killing moving opening packing parking planning prepared remaining rolling setting shooting spelling standing teaching trying turning working worrying learning saving fixed expected improved marked including known times""".split(): words[w] = (0, words[w][1])
 # level: 0 is A1/A2, then 1 B1, 2 B2, 3 C1, 4 C2
 out = ["# CEFR-J Wordlist 1.5 (Yukio Tono, TUFS) and Octanove Vocabulary Profile C1/C2 (CC BY-SA 4.0)"]
 out += [f"{w}\t{l}\t{k}" + ("\t" + fixed[w] if w in fixed and l else "") for w, (l, k) in sorted(words.items())]

@@ -5,11 +5,11 @@ local TEXT,BOLD,CENTER,INVERSE,COVER,BOX,HIT,WRAP,FRAME,RIGHT,FLOW,GREY = 1,2,4,
 local EXIT,FILES,PREV,NEXT,TAB,OPEN,SHELF,SETTING = 1,2,3,4,10,30,40,50
 local SORT,SHELVES,SEARCH,PROGRESS,CONTINUE,CHIP,GOAL,REMOVE,MINUTES,KEY = 20,21,22,23,24,25,68,69,90,100
 local REVIEW,SHOW,FORGOT,GOT,BACK,STATS,KNOW,READ,LIST,WORD = 60,61,62,63,64,65,66,67,70,80
-local SPACE,DELETE,CLEAR,LAYER,CHECK,LETTER,UNKNOWN,NEXTCARD,PRACTICE = 136,137,138,139,140,141,142,143,144
+local SPACE,DELETE,CLEAR,LAYER,CHECK,LETTER,UNKNOWN,NEXTCARD,PRACTICE,USE = 136,137,138,139,140,141,142,143,144,145
 local goals = {10,20,30,45}
 local titles = {"@session","@session","Review done","My words","Word","Reading stats","Daily goal","Shelves","Search","@shelftitle","@session"}
 local tabs = {"Home","Library","Learn","Settings"}
-local settings = {{6,"Words above difficult words"},{3,"Save words I look up"},{0,"Practice"},{5,"Show first"},{7,"Daily goal"},
+local settings = {{6,"Words above difficult words"},{9,"Words before a chapter"},{3,"Save words I look up"},{0,"Practice"},{5,"Show first"},{7,"Daily goal"},
     {2,"Sleep screen"},{1,"Book covers"},{8,"Browse files"}}
 local floor,min,max = math.floor,math.min,math.max
 
@@ -168,12 +168,12 @@ function M.layout(s)
         pages(true)
     elseif s.tab==3 then
         label(45,92,910,46,"Learning",17,BOLD)
-        label(45,562,910,50,"Kindle",17,BOLD)
-        for i=0,7 do
+        label(45,598,910,46,"Kindle",17,BOLD)
+        for i=0,8 do
             local id,name = settings[i+1][1],settings[i+1][2]
-            row(i<5 and 138+i*84 or 612+(i-5)*84,84,name,"@value",id==7 and GOAL or id==8 and FILES or SETTING+id,id)
+            row(i<6 and 138+i*76 or 644+(i-6)*76,76,name,"@value",id==7 and GOAL or id==8 and FILES or SETTING+id,id)
         end
-        label(45,868,910,42,"InkLeaf 0.10",16,CENTER)
+        label(45,874,910,40,"InkLeaf 0.11",16,CENTER)
     elseif view==0 then
         if s.due>0 then
             label(45,96,190,104,"@duenum",64,middle)
@@ -223,10 +223,12 @@ function M.layout(s)
             flow(2,44,"@sound",16)
             button(45,850,910,119,"Next",NEXTCARD)
         else
+            flow(2,32,"@count",16)
             label(45,546,450,80,"@letter",18,0,LETTER)
             label(600,546,355,80,"I don’t know",18,RIGHT+BOLD,UNKNOWN)
             keyboard(false)
-            button(28,892,944,77,"Check",CHECK)
+            if s.phrase~=0 then framed(28,892,466,77,"Space",SPACE,17); button(506,892,466,77,"Check",CHECK)
+            else button(28,892,944,77,"Check",CHECK) end
         end
     elseif view==5 then
         label(45,88,910,72,"@word",34,BOLD)
@@ -235,9 +237,20 @@ function M.layout(s)
         wrap(6,99,"@second",18)
         flow(20,40,"@metcap",17,BOLD)
         wrap(0,99,"@sentence",18)
-        flow(2,40,"@book",16)
-        flow(16,40,"@origincap",17,BOLD)
-        wrap(0,94,"@origin",17)
+        if s.others>0 then
+            local y = 795-s.others*66
+            label(45,y-44,910,44,"Other meanings",17,BOLD)
+            for i=0,s.others-1 do
+                label(45,y+i*66,650,66,"@other",18,0,0,i)
+                label(700,y+i*66,255,66,"Use this  ›",16,RIGHT)
+                line(45,y+i*66+65,910)
+                target(0,y+i*66,1000,66,USE+i)
+            end
+        else
+            flow(2,40,"@book",16)
+            flow(16,40,"@origincap",17,BOLD)
+            wrap(0,94,"@origin",17)
+        end
         label(45,795,490,62,"Next review",18,BOLD)
         label(540,795,415,62,"@when",17,RIGHT)
         local sure,whole = s.confirm~=0,s.learned~=0 and 910 or 440
@@ -255,9 +268,10 @@ function M.layout(s)
         label(s.due>0 and 45 or 272,866,455,100,"Home",20,middle,TAB)
         if s.due>0 then label(500,866,455,100,"Review more  ›",20,middle,REVIEW) end
     elseif view==4 then
-        for i=0,2 do
-            label(i*333,84,333,77,"@list",18,i==s.list and middle or CENTER,LIST+i,i)
-            if i==s.list then line(i*333+45,155,243,6) end
+        for i,kind in ipairs{0,1,3,2} do
+            local x = (i-1)*250
+            label(x,84,250,77,"@list",17,kind==s.list and middle or CENTER,LIST+kind,kind)
+            if kind==s.list then line(x+30,155,190,6) end
         end
         if s.count==0 then label(45,375,910,80,"No words here yet",19,CENTER) end
         for i=0,min(7,s.count)-1 do

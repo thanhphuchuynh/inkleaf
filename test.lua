@@ -69,13 +69,13 @@ do
     local c=ffi.new("InkState")
     for tab=0,3 do for filter=0,3 do for count=0,9 do for _,rows in ipairs{4,7,9} do for flag=0,1 do
         local st={tab=tab,sort=filter%2,page=1,pages=1+flag,count=count,rows=rows,has_last=flag,goal=({10,20,37,45})[filter+1],
-            today=count%7,chips=count%5,chip=filter,shelved=flag,confirm=filter%2,practice=filter%3,result=filter%3,digits=flag,finished=filter*333+flag}
+            today=count%7,chips=count%5,chip=filter,shelved=flag,confirm=filter%2,practice=filter%3,result=filter%3,digits=flag,finished=filter*333+flag,phrase=flag,others=count%3}
         local progress,week={[0]=({0,1,68,100})[filter+1]},{}
         c.progress[0]=progress[0]
         for i=0,6 do week[i]=i*count; c.week[i]=i*count end
         -- Learning views share the other fields, so vary them together.
         for _,view in ipairs(tab==2 and {0,1,2,3,4,5,6,7,11} or tab==1 and {0,8,9,10} or {0}) do
-        st.view,st.due,st.saved,st.list,st.learned=view,count*flag,count,filter%3,flag
+        st.view,st.due,st.saved,st.list,st.learned=view,count*flag,count,filter,flag
         for k,v in pairs(st) do if type(v)=="number" then c[k]=v end end
         st.progress,st.week=progress,week
         local list,n=lua.layout(st)
@@ -152,6 +152,52 @@ do
     c.streak=1; assert(not learn.types(c,0) and learn.types(c,2)); c.sentence="\1well-known\2"; assert(not learn.types(c,2))
     local near=learn.sentence("one two","three","four five"); assert(near=="…\194\160one two \1three\2 four five\194\160…",near)
 end
+-- Phrases, meanings in context, and the words of a chapter.
+do
+    local hints=dofile("package/inkleaf/hints.lua")
+    learn.verb=hints.isVerb
+    local function phrase(text)
+        local t,from,to=learn.tokens((text:gsub("%[","\1"):gsub("%]","\2")))
+        local p=learn.phrase(t,from,to)
+        return p and p.word..(p.split and "*" or "")
+    end
+    for text,want in pairs{["Linh [gave] up trying."]="give up",["Linh gave [up] trying."]="give up",["He [put] the lamp out, and left."]="put out*",["He put the lamp [out], and left."]="put out*",
+        ["She made [up] her mind."]="make up your mind",["He was [in] charge of it."]="in charge of",["I [look] forward to it."]="look forward to",["He put the [lamp] out."]=false,
+        ["He hid his [hand] in the sand."]=false,["He [gave], up there, a cry."]=false,["He [put] the lamp on the table."]=false,["It [used] to be cold."]="used to",["We [gave up] early."]="give up",
+        ["It was [used] to cut wood."]=false,["He is [used] to it."]="be used to",["Take [off] your coat."]="take off",["[Dog]"]=false} do
+        assert((phrase(text) or false)==want,text..": "..tostring(phrase(text)))
+    end
+    assert(learn.widen("Linh \1gave\2 up trying.","give up")=="Linh \1gave up\2 trying." and learn.widen("He’s put the \1lamp\2.","lamp")=="He’s put the \1lamp\2.")
+    assert(learn.widen("He’d \1put\2 the lamp out.","put out")=="He’d \1put\2 the lamp \1out\2.",learn.widen("He’d \1put\2 the lamp out.","put out"))
+    local lookup=learn.lookup; learn.lookup=function() return {} end
+    local n=0
+    for line in io.lines("test_senses.txt") do
+        local want,s=line:match("^(.-)|(.*)$")
+        s=s:gsub("%[","\1"):gsub("%]","\2"); local w=s:match("\1(.-)\2")
+        local e=learn.describe({w},{s})[w]
+        assert(e.vi:find(want,1,true),s..": "..e.vi); n=n+1
+    end
+    local e=learn.describe({"give up","right"},{"Linh \1gave up\2 trying.","her \1right\2 hand"})
+    learn.lookup=lookup
+    assert(e["give up"].vi:find("^bỏ cuộc") and e["give up"].kind=="cụm động từ" and e["give up"].level=="B1" and #e.right.senses==5 and e.right.kind=="tính từ")
+    local c={word="give up",vi="bỏ cuộc",en="",streak=2,sentence="Linh \1gave up\2 trying."}
+    assert(learn.types(c,0) and learn.right(c," Gave  up ") and learn.right(c,"give up") and not learn.right(c,"gaveup") and learn.mask("To give it",c)=="To ____ it")
+    c.sentence="He \1put\2 it \1out\2."; assert(not learn.types(c,2))
+    c={vi="b",senses={{vi="a",en="1",kind="x"},{vi="b",en="2",kind="y"},{vi="c",en="3",kind="z"}}}
+    assert(learn.others(c,2)[1].vi=="c" and learn.others(c,2)[2].vi=="a" and #learn.others(c,1)==1 and learn.use(c,"c") and c.en=="3" and c.kind=="z" and not learn.use(c,"q"))
+    package.loaded.inkleaf_learn,package.loaded.inkleaf_hintlib=learn,hints
+    local chapter=dofile("package/inkleaf/chapter.lua")
+    local text="The peak was high. “They climbed the peak slowly.” He gave up at the peak, and Peak laughed at Piter.\fNothing here.\f"..("A reluctant man met a reluctant dog near the old stone house. "):rep(3)
+    local f=io.open(home.."/book.tsv","wb"); f:write(table.concat(chapter.count(text),"\n"),"\n"); f:close()
+    local b=chapter.read(home.."/book.tsv")
+    local function names(list) local o={}; for i,w in ipairs(list) do o[i]=w.word..w.n end; table.sort(o); return table.concat(o," ") end
+    local first=names(chapter.pick(b.chapters[1].words,2,{},{},10))
+    assert(#b.chapters==3 and first:find("peak3",1,true) and first:find("give up1",1,true) and #b.chapters[2].words==0,first)
+    assert(names(chapter.pick(b.chapters[3].words,2,{},{},10)):find("reluctant6",1,true) and #chapter.pick(b.chapters[3].words,2,{reluctant=0},{},10)==0 and #chapter.pick(b.chapters[3].words,2,{},{reluctant=true},10)==0)
+    for _,w in ipairs(b.chapters[1].words) do if w.word=="give up" then assert(w.sentence:find("\1gave up\2",1,true),w.sentence) end; assert(w.sentence:find("\1",1,true)) end
+    assert(chapter.share({[0]=90,4,4,1,1,0},2)==94 and select(2,chapter.share({[0]=90,4,4,1,1,0},2))=="B2")
+    print("Phrases, "..n.." meanings in context and chapter words passed")
+end
 assert(library.title("Bo Gia - Mario Puzo (11)")=="Bo Gia - Mario Puzo" and library.title("A (2009)")=="A (2009)")
 assert(library.fold("Kiếm Lai ĐƯỜNG")=="kiem lai duong")
 do local r=io.open(home.."/reading.tsv","wb"); r:write(path.."Cobalt.epub\tCobalt Blue\t300\t120\n"); r:close() end
@@ -210,12 +256,12 @@ tap(.62,.36); assert(screen.state.goal==30); tap(.38,.36)
 tap(.88,.96)
 settings.vocabulary_builder.enabled=false; settings.dicts_order={}
 assert(painted["A word to remember"] and painted["B2 and harder"] and painted["Vietnamese"])
-for _,y in ipairs{.18,.264,.348,.432,.654,.738} do tap(.7,y) end
-assert(settings.inkleaf_covers==false and settings.inkleaf_hints==3 and learn.practice()==1); learn.setPractice(0)
+for _,y in ipairs{.176,.252,.328,.404,.48,.684,.76} do tap(.7,y) end
+assert(settings.inkleaf_covers==false and settings.inkleaf_hints==3 and settings.inkleaf_chapter_words==false and learn.practice()==1); learn.setPractice(0)
 assert(settings.screensaver_type=="cover" and settings.inkleaf_sleep_word==false and settings.vocabulary_builder.enabled and settings.inkleaf_english_first)
-tap(.7,.432); assert(next(settings.dicts_order) and not settings.inkleaf_english_first); tap(.7,.432)
-tap(.7,.654); assert(settings.screensaver_type=="disable" and painted["Standard"]); tap(.7,.654); assert(settings.inkleaf_sleep_word==true)
-tap(.7,.654); tap(.7,.516); assert(screen.state.view==7 and screen.state.tab==2)
+tap(.7,.48); assert(next(settings.dicts_order) and not settings.inkleaf_english_first); tap(.7,.48)
+tap(.7,.684); assert(settings.screensaver_type=="disable" and painted["Standard"]); tap(.7,.684); assert(settings.inkleaf_sleep_word==true)
+tap(.7,.684); tap(.7,.556); assert(screen.state.view==7 and screen.state.tab==2)
 tap(.35,.96)
 assert(screen.state.rows==7)
 -- Review in the KOReader shelf, and the same file read back by the native one.
@@ -233,9 +279,9 @@ tap(.5,.9); assert(painted["nghĩa 1"] and painted["again in 30 min"])
 tap(.2,.9)                                   -- forgot: comes back at the end
 for i=1,10 do tap(.5,.9); tap(.8,.9) end
 paint(); assert(screen.state.view==3 and painted["10"] and painted["9"] and painted["now"] and screen.state.due==2)
-tap(.3,.91); assert(screen.state.tab==0); tap(.6,.96); tap(.5,.43); tap(.8,.12)
+tap(.3,.91); assert(screen.state.tab==0); tap(.6,.96); tap(.5,.43); tap(.9,.12)
 assert(screen.state.view==4 and screen.state.count==1,"learned list")
-tap(.5,.2); assert(screen.state.view==5 and screen.state.learned==1 and painted["Word origin"] and painted["from Latin"]); tap(.93,.04); tap(.5,.12)
+tap(.5,.2); assert(screen.state.view==5 and screen.state.learned==1 and painted["Word origin"] and painted["from Latin"]); tap(.93,.04); tap(.35,.12)
 assert(screen.state.count==7); tap(.9,.87); assert(screen.state.page==2 and screen.state.count==4)
 tap(.5,.2); tap(.75,.92); assert(screen.state.view==4 and #learn.list(2,os.time())==2,"know this word")
 tap(.5,.2); tap(.2,.92); assert(painted["Tap again to remove"] and #learn.cards==12); tap(.5,.5); assert(screen.state.view==5 and #learn.cards==12)

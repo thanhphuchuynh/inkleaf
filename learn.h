@@ -4,9 +4,31 @@
 #pragma once
 
 struct Card {
-    string word, book, sound, vi, en, sentence, origin;
+    struct Sense { string kind, vi, en; };
+    string word, book, ipa, sound, vi, en, sentence, origin;
+    std::vector<Sense> senses;  // for words with several meanings
     long long due = 0, last = 0;
     int streak = 0;
+    bool use(const string &wanted) {
+        for (auto &s : senses) if (s.vi == wanted) {
+            vi = s.vi; en = s.en;
+            sound = ipa + (ipa.empty() || s.kind.empty() ? "" : "    ") + s.kind;
+            return true;
+        }
+        return false;
+    }
+    // The next meanings after the one in use. Same order as learn.lua.
+    std::vector<const Sense *> others(size_t most) const {
+        std::vector<const Sense *> out;
+        size_t at = senses.size();
+        for (size_t i = 0; i < senses.size(); ++i) if (senses[i].vi == vi) at = i + 1;
+        for (size_t i = 0; i < senses.size() && out.size() < most; ++i) {
+            const Sense &s = senses[(at + i) % senses.size()];
+            const bool shown = s.vi == vi || std::any_of(out.begin(), out.end(), [&](const Sense *o) { return o->vi == s.vi; });
+            if (!shown) out.push_back(&s);  // noun and adjective can share one
+        }
+        return out;
+    }
 };
 
 static long long interval(int streak) {
@@ -59,13 +81,22 @@ struct Learn {
         queue.clear();
         for (auto &line : split(slurp(root + "/cards.tsv"), '\n')) {
             auto f = split(line, '\t');
-            if ((f.size() != 11 && f.size() != 12) || f[0].empty()) continue;
+            if (f.size() < 11 || f.size() > 13 || f[0].empty()) continue;
             Card c;
             c.word = f[0]; c.due = atoll(f[1].c_str()); c.streak = atoi(f[2].c_str()); c.last = atoll(f[4].c_str());
             c.book = f[5]; c.vi = f[8]; c.en = f[9]; c.sentence = f[10];
-            if (f.size() == 12) c.origin = f[11];
+            if (f.size() > 11) c.origin = f[11];
+            c.ipa = f[6];
+            if (f.size() == 13 && !f[12].empty()) {
+                auto parts = split(f[12], '|');
+                for (size_t i = 0; i + 2 < parts.size(); i += 3) c.senses.push_back({parts[i], parts[i + 1], parts[i + 2]});
+            }
             c.sound = f[6] + (f[6].empty() || f[7].empty() ? "" : "    ") + f[7];
             cards.push_back(c);
+        }
+        for (auto &line : split(slurp(root + "/choices.tsv"), '\n')) {  // meanings chosen by hand
+            auto f = split(line, '\t');
+            if (f.size() == 2) for (auto &c : cards) if (c.word == f[0]) c.use(f[1]);
         }
         std::vector<long long> before;
         for (auto &c : cards) before.push_back(c.last);
@@ -99,12 +130,12 @@ struct Learn {
         study.push_back({today, int(seconds), 0});
         if (FILE *f = fopen((root + "/study.tsv").c_str(), "ab")) { fprintf(f, "%s\t%lld\t0\n", today, seconds); fclose(f); }
     }
-    std::vector<int> list(int kind) const {  // 0 due, 1 learning, 2 learned
+    std::vector<int> list(int kind) const {  // 0 due, 1 learning, 2 learned, 3 phrases
         std::vector<int> out;
         const long long t = now();
         for (size_t i = 0; i < cards.size(); ++i) {
             const Card &c = cards[i];
-            if (kind == 0 ? c.due <= t : (c.streak >= kLearned) == (kind == 2)) out.push_back(int(i));
+            if (kind == 0 ? c.due <= t : kind == 3 ? c.word.find(' ') != string::npos : (c.streak >= kLearned) == (kind == 2)) out.push_back(int(i));
         }
         std::sort(out.begin(), out.end(), [&](int a, int b) {
             if (!kind && cards[a].due != cards[b].due) return cards[a].due < cards[b].due;
@@ -138,6 +169,10 @@ struct Learn {
         queue.push_back(i);
         if (std::find(missed.begin(), missed.end(), i) == missed.end()) missed.push_back(i);
     }
+    void choose(Card &c, const string vi) {
+        c.use(vi);
+        if (FILE *f = fopen((root + "/choices.tsv").c_str(), "ab")) { fprintf(f, "%s\t%s\n", c.word.c_str(), vi.c_str()); fclose(f); }
+    }
     // Only called with an index that is no longer used afterwards.
     void remove(int i) { if (review(i, "remove")) cards.erase(cards.begin() + i); }
     static string lower(string s) { for (char &c : s) if (c >= 'A' && c <= 'Z') c += 32; return s; }
@@ -150,12 +185,18 @@ struct Learn {
     // Practice 0: cards, then typing for words remembered twice; 1 cards; 2 typing.
     static bool types(const Card &c, int practice) {
         const string f = form(c);
-        return practice != 1 && (practice == 2 || c.streak >= kTyped) && !(c.vi + c.en).empty() && !f.empty() && f.size() < 20 && std::all_of(f.begin(), f.end(), letter);
+        return practice != 1 && (practice == 2 || c.streak >= kTyped) && !(c.vi + c.en).empty() && !f.empty() && f.size() < 20 && std::all_of(f.begin(), f.end(), [](char x) { return letter(x) || x == ' '; })
+            && std::count(c.sentence.begin(), c.sentence.end(), '\1') < 2;
     }
-    static bool right(const Card &c, const string &text) { return lower(text) == lower(form(c)) || lower(text) == lower(c.word); }
+    static bool right(const Card &c, const string &typed) {
+        string text;
+        for (char x : typed) if (x != ' ' || (!text.empty() && text.back() != ' ')) text += x;
+        if (!text.empty() && text.back() == ' ') text.pop_back();
+        return lower(text) == lower(form(c)) || lower(text) == lower(c.word);
+    }
     // Hide the answer where a definition uses it.
     static string mask(const string &text, const Card &c) {
-        auto stem = [](string w) { w = lower(w); if (w.size() > 3) w.pop_back(); return w; };
+        auto stem = [](string w) { w = lower(w.substr(0, w.find(' '))); if (w.size() > 3) w.pop_back(); return w; };
         const string a = stem(c.word), b = stem(form(c));
         string out;
         for (size_t i = 0; i < text.size();) {

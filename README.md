@@ -1,4 +1,4 @@
-# InkLeaf 0.10 — Kindle Basic 4
+# InkLeaf 0.11 — Kindle Basic 4
 
 A CrossInk-inspired home screen for a jailbroken Kindle Basic 4.
 
@@ -17,7 +17,10 @@ If the native screen cannot run, the KOReader shelf appears.
   search without accents, cleaned-up file names. Each shelf has a progress screen with
   finished books, reading speed (EPUB), words saved per book and a Continue button
 - Look-up pop-up: Vietnamese first, with English, word origin, the whole sentence and
-  saving one tap away. The words around it decide between noun and verb
+  saving one tap away. It finds phrases ("gave up", "put the lamp out") around the word you
+  hold, and picks the meaning that fits the sentence for 125 common words such as "right"
+- Words from the open book: ten useful ones before each chapter, a short review after it,
+  and an estimate of how many words of the book you know (EPUB)
 - A line under each page: Home, page number, time, hints on or off
 - Sleep screen with a word to remember
 - Vietnamese hints above difficult words in English EPUBs, by level (B1, B2 or C1
@@ -36,6 +39,15 @@ A review shows up to ten due words; intervals are the same as in KOReader's
 vocabulary builder, which shares the word list. Words saved in standard KOReader
 are copied in on the first start; its own list is not changed.
 
+The line under the first page of a chapter offers up to ten words to know. Cross out
+the ones you know; the others join your words. Long chapters are split into parts of about
+4,000 words. On the last page the same place offers a review of the words you met. The
+reader menu has **Words in this book**. A book is counted once, in the background, after you open it;
+results are in `inkleaf/cache/books`. Settings -> Words before a chapter turns this off.
+
+When a word has several meanings, tap **Use this** next to another one to keep it on the card.
+Phrases have their own list in My words.
+
 Words you remembered twice are practised by typing: you see the meaning and the sentence,
 and write the missing word. Learn -> Practice switches to cards only or typing only.
 
@@ -46,7 +58,7 @@ also appears for words the pop-up cannot explain.
 
 Meanings come from the built-in `words.tsv`: simple English definitions and Vietnamese
 meanings for about 29,000 words. The StarDict dictionaries installed in KOReader add
-what is missing: any English-Vietnamese one whose entries start with `@word`, GCIDE for
+what is missing (phrases and meanings in context: `phrases.txt` and `senses.txt`, written for InkLeaf): any English-Vietnamese one whose entries start with `@word`, GCIDE for
 English and the Online Etymology Dictionary for origins. Word forms not found are
 tried without their ending. Answers are written to `inkleaf/reviews.tsv` and
 move into KOReader's database the next time it refreshes the word list.

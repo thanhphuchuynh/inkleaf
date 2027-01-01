@@ -164,6 +164,24 @@ with tempfile.TemporaryDirectory() as root:
     run(root, *start, *keys("seas"), "500,930", "500,900", *keys("new"), "500,930", "500,900")
     assert log() == [["sea", "got"], ["new", "got"]], "typing only"
     Path(root, "practice").unlink(); reviews.unlink()
+    # A phrase: the keyboard gets a space key. Words with several meanings can change theirs.
+    many = "tính từ    A1|đúng|Correct.|tính từ|bên phải|Not left.|danh từ|quyền|A right."
+    Path(root, "cards.tsv").write_text("\n".join([
+        f"give up\t{past}\t2\t0\t{past}\tDune\t\tcụm động từ\tbỏ cuộc\tTo stop trying.\tShe \x01gave up\x02 early.\t\t",
+        f"right\t{past + 1}\t0\t0\t{past}\tDune\t/x/\ttính từ    A1\tđúng\tCorrect.\tHer \x01right\x02 hand.\t\t{many}"]) + "\n")
+    run(root, *start, *keys("gave"), "300,930", *keys("up"), "700,930", "500,900")
+    assert log() == [["give up", "got"]], log()
+    reviews.unlink()
+    assert run(root, *start, "300,930")[0] == run(root, *start)[0] != run(root, *start, *keys("g"), "300,930")[0], "space key"
+    phrases = run(root, learn, "500,430", "620,120")[0]
+    assert phrases != run(root, learn, "500,430", "380,120")[0]
+    word = (learn, "500,430", "380,120", "500,300")
+    before = run(root, *word)[0]
+    chosen = run(root, *word, "800,690")[0]
+    choices = Path(root, "choices.tsv")
+    assert choices.read_text() == "right\tbên phải\n" and chosen != before and run(root, *word)[0] == chosen, "chosen meaning is remembered"
+    run(root, *word, "800,760"); assert choices.read_text().endswith("right\tđúng\n") and run(root, *word)[0] == before, "and can be changed back"
+    choices.unlink()
     asleep = run(root, "sleep")[0]
     assert ink(asleep, 100, 270, 900, 370) > .01 and ink(asleep, 0, 0, 1000, 80) == 0, "word on the sleep screen"
     for line in ("\t\t", "a\tb", "word1\tgot\tx"):  # damaged files are ignored

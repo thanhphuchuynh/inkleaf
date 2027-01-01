@@ -208,6 +208,8 @@ local function saved()
         end
         f:close()
     end
+    f = io.open(home.."/known.txt", "rb")  -- crossed out before a chapter
+    if f then for w in f:lines() do words[w] = words[w] or {learned = true} end; f:close() end
     return words
 end
 
@@ -229,15 +231,17 @@ function M.choose(e, verbForm, before, after)
     return e.main
 end
 -- The same choice as n, v, a or r, for the dictionary pop-up. Unknown words give nothing.
-function M.class(word, before, after)
+-- `exact`: the word itself is meant, "left" and not "leave". Second result: the words around it say so.
+function M.class(word, before, after, exact)
     local list = M.load()
     local root, verbForm = M.base(word, list)
     local e = root and list[root]
-    if verbForm then return "v" end
-    if before and beforeVerb[before] then return "v" end
-    if before and beforeNoun[before] then return after and not small[after] and e and (e.kind == "a" or e.a) and "a" or "n" end
+    if verbForm and not exact then return "v", true end
+    if before and beforeVerb[before] then return "v", true end
+    if before and beforeNoun[before] then return after and not small[after] and (exact or e and (e.kind == "a" or e.a)) and "a" or "n", true end
     return e and e.kind ~= "-" and e.kind or nil
 end
+function M.isVerb(word) local e = M.load()[word]; return e ~= nil and e.kind == "v" end
 -- words: list of {text=, start=is it at a sentence start}. Returns {index, hint} pairs.
 function M.select(words, level, cards)
     local list, out, done, foreign = M.load(), {}, {}, 0

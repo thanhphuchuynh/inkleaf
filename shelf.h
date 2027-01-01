@@ -10,6 +10,7 @@ typedef struct {
     int view, due, saved, list, learned;  /* see INK_VIEW_* */
     int goal, today, chips, chip, shelved, confirm;  /* weekday 0-6; library chips; remove asked */
     int practice, result, digits, finished;  /* 0 mixed 1 cards 2 typing; 0 asking 1 right 2 wrong; number keys; of 1000 */
+    int phrase, others;  /* typing a phrase: the space key; other meanings, at most 2 */
     int progress[10], week[7];  /* percent; minutes, Monday first */
 } InkState;
 enum {
@@ -22,7 +23,7 @@ enum {
     INK_REVIEW=60, INK_SHOW=61, INK_FORGOT=62, INK_GOT=63, INK_BACK=64, INK_STATS=65,
     INK_KNOW=66, INK_READ=67, INK_GOAL=68, INK_REMOVE=69, INK_LIST=70, INK_WORD=80, INK_MINUTES=90,
     INK_KEY=100, INK_KEY_SPACE=136, INK_KEY_DELETE=137, INK_KEY_CLEAR=138, INK_KEY_LAYER=139,
-    INK_CHECK=140, INK_LETTER=141, INK_UNKNOWN=142, INK_NEXTCARD=143, INK_PRACTICE=144,
+    INK_CHECK=140, INK_LETTER=141, INK_UNKNOWN=142, INK_NEXTCARD=143, INK_PRACTICE=144, INK_USE=145,
     INK_VIEW_FRONT=1, INK_VIEW_BACK=2, INK_VIEW_DONE=3, INK_VIEW_WORDS=4, INK_VIEW_WORD=5, INK_VIEW_STATS=6, INK_VIEW_GOAL=7,
     INK_VIEW_SHELVES=8, INK_VIEW_SEARCH=9, INK_VIEW_PROGRESS=10, INK_VIEW_TYPE=11
 };

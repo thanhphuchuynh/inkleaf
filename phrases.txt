@@ -1,0 +1,449 @@
+# Phrases the pop-up finds around a word. phrase | level | Vietnamese | simple English. A * after the phrase: words may stand in between.
+act out* | C1 | diễn lại | To show something by doing it, like an actor.
+add up* | B2 | cộng lại, hợp lý | To find a total, or to make sense.
+agree with | A2 | đồng ý với | To have the same opinion as someone.
+apply for | B1 | nộp đơn xin | To ask for a job or a place in writing.
+ask for | A2 | xin, yêu cầu | To say that you want something.
+ask out* | B1 | rủ đi chơi, mời hẹn hò | To invite someone to go out with you.
+back away | B2 | lùi lại | To move backwards because you are afraid.
+back down | C1 | nhượng bộ, rút lui | To stop insisting that you are right.
+back off | C1 | lùi lại, thôi can thiệp | To move away or stop pushing someone.
+back up* | B2 | ủng hộ, sao lưu | To support someone, or to copy computer files.
+be about to | B1 | sắp sửa | To be going to do something very soon.
+be used to | B1 | quen với | To know something well, so it is not strange.
+bear in mind | B2 | ghi nhớ | To remember and think about something.
+blow out* | B2 | thổi tắt | To stop a flame with your breath.
+blow up* | B2 | nổ tung, thổi phồng | To explode, or to fill with air.
+break down | B1 | hỏng, suy sụp | To stop working, or to start crying.
+break in | B2 | đột nhập, ngắt lời | To enter a building by force, or to interrupt.
+break into | B2 | đột nhập vào | To enter a place by force, often to steal.
+break off* | B2 | bẻ gãy, ngừng đột ngột | To separate a piece, or to stop suddenly.
+break out | B2 | bùng nổ, trốn thoát | To start suddenly, or to escape.
+break up | B1 | chia tay, tan vỡ | To end a relationship, or to go into pieces.
+bring about* | C1 | gây ra, mang lại | To make something happen.
+bring back* | B1 | mang trở lại, gợi nhớ | To return with something, or to make you remember.
+bring down* | B2 | hạ xuống, lật đổ | To make something lower or fall.
+bring out* | B2 | làm nổi bật, tung ra | To make something easy to see, or to start to sell it.
+bring up* | B1 | nuôi dạy, nêu ra | To care for a child until it is adult, or to start to talk about something.
+burst into tears | B2 | bật khóc | To suddenly start crying.
+burst out | B2 | bật ra, thốt lên | To suddenly say something or start laughing or crying.
+call for | B2 | kêu gọi, đòi hỏi | To ask for something in public, or to need it.
+call off* | B2 | hủy bỏ | To decide that something will not happen.
+call on | B2 | ghé thăm, kêu gọi | To visit someone, or to ask someone to do something.
+call out* | B2 | gọi to | To say something in a loud voice.
+call up* | B2 | gọi điện, gọi nhập ngũ | To phone someone, or to order someone into the army.
+calm down* | B1 | bình tĩnh lại | To become less angry or excited.
+care about | B1 | quan tâm đến | To think that something is important.
+care for | B1 | chăm sóc, thích | To look after someone, or to like something.
+carry off* | C1 | mang đi, thực hiện thành công | To take away, or to do something difficult well.
+carry on | B1 | tiếp tục | To continue doing something.
+carry out* | B2 | tiến hành, thực hiện | To do something that was planned or ordered.
+catch on | C1 | trở nên phổ biến, hiểu ra | To become popular, or to understand at last.
+catch sight of | B2 | chợt nhìn thấy | To see something suddenly.
+catch up | B1 | đuổi kịp, bắt kịp | To reach someone who is ahead of you.
+check in | A2 | làm thủ tục nhận phòng, làm thủ tục bay | To say you have arrived at a hotel or airport.
+check out* | A2 | trả phòng, xem thử | To leave a hotel, or to look at something.
+cheer up* | B1 | vui lên, làm cho vui | To become or make someone happier.
+clean up* | A2 | dọn sạch | To make a place clean and tidy.
+clear up* | B2 | dọn dẹp, làm rõ | To make tidy, or to explain something.
+close down* | B1 | đóng cửa hẳn | To stop working as a business.
+come about | C1 | xảy ra | To happen.
+come across | B2 | tình cờ gặp, tình cờ thấy | To find something or meet someone by chance.
+come along | B1 | đi cùng, xuất hiện | To go with someone, or to arrive.
+come apart | B2 | rời ra | To separate into pieces.
+come back | A1 | quay lại | To return.
+come down with | B2 | bị mắc (bệnh) | To become ill with something.
+come from | A1 | đến từ, xuất thân từ | To be born in or start in a place.
+come in | A1 | đi vào | To enter.
+come off | B2 | bong ra, thành công | To become separate from something, or to succeed.
+come on | A2 | nào, nhanh lên | Words you say to hurry or encourage someone.
+come out | B1 | đi ra, lộ ra, được phát hành | To leave a place, become known, or start to be sold.
+come over | B1 | ghé qua, tràn ngập | To visit someone, or to change how someone feels.
+come round | B2 | ghé chơi, tỉnh lại | To visit, or to wake after being unconscious.
+come to an end | B1 | kết thúc | To finish.
+come true | B1 | trở thành hiện thực | To really happen, like a dream or wish.
+come up | B1 | xuất hiện, được nhắc đến | To happen or be mentioned.
+come up with | B2 | nghĩ ra | To think of an idea or an answer.
+consist of | B1 | bao gồm | To be made of certain parts.
+cool down* | B1 | nguội đi, bình tĩnh lại | To become less hot or less angry.
+count on | B2 | trông cậy vào | To trust someone to do something.
+cross out* | B1 | gạch bỏ | To draw a line through something written.
+cut down* | B2 | chặt hạ, cắt giảm | To make a tree fall, or to use less of something.
+cut off* | B2 | cắt đứt, cô lập | To remove by cutting, or to separate from other people.
+cut out* | B1 | cắt ra, bỏ | To remove with a knife or scissors, or to stop.
+day after day | B1 | ngày này qua ngày khác | Every day for a long time.
+deal with | B1 | giải quyết, đối phó với | To do what is needed about a problem.
+depend on | B1 | phụ thuộc vào, tin vào | To need someone, or to change because of something.
+die down | C1 | lắng xuống | To become quieter or weaker.
+die out | B2 | tuyệt chủng, biến mất | To become less common until there are none.
+do away with | C1 | bãi bỏ, loại bỏ | To stop or get rid of something.
+do without | B2 | xoay xở mà không có | To manage when you do not have something.
+do up* | B2 | cài, sửa sang | To fasten clothes, or to repair a house.
+draw up* | C1 | soạn thảo, dừng lại | To write a plan, or to stop (a car).
+dress up | A2 | ăn diện, hóa trang | To put on special clothes.
+drop by | B2 | ghé qua | To make a short visit.
+drop off* | B1 | cho xuống xe, ngủ thiếp đi | To take someone somewhere and leave, or to fall asleep.
+drop out | B2 | bỏ học, bỏ cuộc | To leave school or a group before the end.
+due to | B2 | do, vì | Because of.
+each other | A2 | lẫn nhau | Used when two people do the same to one another.
+eat out | A2 | ăn ngoài | To have a meal in a restaurant.
+end up | B1 | rốt cuộc, kết cục | To finally be in a place or situation.
+even if | B1 | ngay cả khi, dù cho | Used to say that something will not change the result.
+even though | B1 | mặc dù | Although.
+fall apart | B2 | vỡ vụn, sụp đổ | To break into pieces or stop working.
+fall asleep | A2 | ngủ thiếp đi | To start to sleep.
+fall behind | B2 | tụt lại phía sau | To be slower than other people.
+fall down | A2 | ngã xuống, đổ sập | To drop to the ground.
+fall for | C1 | phải lòng, bị lừa | To start to love someone, or to believe a trick.
+fall in love | B1 | phải lòng | To start to love someone.
+fall off | A2 | rơi khỏi | To drop from a higher place.
+fall out | B2 | cãi nhau, rụng | To argue and stop being friends, or to become loose.
+fall over | B1 | ngã nhào | To drop to the ground after standing.
+fall through | C1 | thất bại, đổ bể | To fail before it can happen.
+feel like | B1 | muốn, cảm thấy như | To want to do something.
+feel sorry for | B1 | thấy thương hại | To feel sad for someone.
+figure out* | B2 | tìm ra, hiểu ra | To find the answer by thinking.
+fill in* | A2 | điền vào | To write what is missing.
+fill out* | B1 | điền (đơn) | To write answers on a form.
+fill up* | B1 | làm đầy | To make something full.
+find out* | A2 | tìm ra, phát hiện | To learn a fact that you did not know.
+first of all | A2 | trước hết | Before anything else.
+fit in | B2 | hòa nhập | To feel that you belong to a group.
+for good | B2 | mãi mãi | Forever.
+for instance | B1 | ví dụ | For example.
+for the sake of | C1 | vì lợi ích của | In order to help someone or something.
+from now on | B1 | từ giờ trở đi | Starting now and continuing.
+from time to time | B1 | thỉnh thoảng | Sometimes, but not often.
+get across* | B2 | truyền đạt được | To make people understand something.
+get ahead | B2 | tiến bộ, thành đạt | To be more successful than others.
+get along | B1 | hòa hợp | To be friendly with each other.
+get along with | B1 | hòa hợp với | To have a friendly relationship with someone.
+get around | B2 | đi lại, lách qua | To move from place to place, or to avoid a problem.
+get at | C1 | ám chỉ, với tới | To try to say something, or to reach it.
+get away | B1 | trốn thoát, đi khỏi | To leave or escape.
+get away with | B2 | thoát tội, không bị phạt | To do something bad and not be punished.
+get back | A2 | quay về, lấy lại | To return, or to have something again.
+get by | B2 | xoay xở sống | To have just enough to live.
+get down | B1 | xuống, làm buồn | To move to a lower place, or to make someone sad.
+get hold of | B2 | nắm lấy, liên lạc được | To take something in your hand, or to reach someone.
+get in | A2 | vào, đến nơi | To enter or arrive.
+get in touch | B1 | liên lạc | To speak or write to someone.
+get into | B1 | vào, bị cuốn vào | To enter, or to become interested in something.
+get lost | A2 | bị lạc | To not know where you are.
+get married | A2 | kết hôn | To become husband and wife.
+get off | A2 | xuống (xe) | To leave a bus, train or plane.
+get on | A2 | lên (xe), tiến triển | To go onto a bus or train, or to make progress.
+get on with | B1 | hòa hợp với, tiếp tục làm | To be friendly with someone, or to continue doing something.
+get out | A2 | ra ngoài, thoát ra | To leave a place.
+get out of | B1 | ra khỏi, tránh phải làm | To leave, or to avoid doing something.
+get over | B2 | vượt qua | To feel well or happy again after something bad.
+get ready | A2 | chuẩn bị sẵn sàng | To prepare yourself.
+get rid of | B1 | loại bỏ, tống khứ | To throw away or remove something you do not want.
+get through | B2 | vượt qua, liên lạc được | To live through a hard time, or to reach someone by phone.
+get to know | A2 | làm quen | To slowly learn about someone.
+get together | B1 | tụ họp | To meet with other people.
+get up | A1 | thức dậy, đứng dậy | To leave your bed, or to stand.
+get used to | B1 | dần quen với | To start to feel that something is normal.
+give away* | B1 | cho đi, tiết lộ | To give something for free, or to tell a secret.
+give back* | A2 | trả lại | To return something to its owner.
+give birth | B1 | sinh con | To have a baby.
+give in | B2 | nhượng bộ, đầu hàng | To agree at last when you did not want to.
+give off | C1 | tỏa ra | To send out heat, light or a smell.
+give out* | B2 | phân phát, cạn kiệt | To give to many people, or to stop working.
+give rise to | C1 | gây ra | To make something happen.
+give up* | B1 | bỏ cuộc, từ bỏ | To stop trying to do something, or to stop a habit.
+give way | B2 | nhường đường, sụp xuống | To let others go first, or to break and fall.
+go ahead | B1 | cứ làm đi, tiến hành | To start or continue to do something.
+go along with | C1 | đồng ý với | To agree with an idea or a person.
+go away | A2 | đi khỏi, biến mất | To leave a place, or to stop existing.
+go by | B1 | trôi qua | To pass (time).
+go down | A2 | đi xuống, giảm | To become lower.
+go for | B1 | chọn, cố đạt được | To choose or try to get something.
+go off | B1 | nổ, reo, rời đi | To explode, to make a sudden noise, or to leave.
+go on | A2 | tiếp tục, xảy ra | To continue or to happen.
+go out | A1 | đi chơi, tắt | To leave home for fun, or to stop burning.
+go over | B2 | xem xét lại, ôn lại | To look at something carefully.
+go through | B1 | trải qua, xem kỹ | To experience something hard, or to look at it carefully.
+go to sleep | A2 | đi ngủ, chìm vào giấc ngủ | To start to sleep.
+go up | A2 | tăng lên, đi lên | To become higher.
+go with | B1 | hợp với, đi cùng | To look good together.
+go without | B2 | chịu không có | To live without something you need.
+go wrong | B1 | trục trặc, sai sót | To stop being right or to have problems.
+grow up | A2 | lớn lên | To become an adult.
+hand in* | B1 | nộp | To give your work to a teacher or boss.
+hand out* | B1 | phân phát | To give something to each person in a group.
+hand over* | B2 | giao nộp, bàn giao | To give something to someone who wants control of it.
+hang on | B1 | đợi chút, bám chặt | To wait a little, or to hold tightly.
+hang out | B1 | đi chơi, tụ tập | To spend time with friends.
+hang up* | B1 | cúp máy, treo lên | To end a phone call, or to put clothes on a hook.
+have no idea | A2 | không biết gì | To not know at all.
+have to | A1 | phải | To need to do something.
+have to do with | B2 | liên quan đến | To be about or connected with something.
+head for | B2 | hướng về, đi về phía | To go in the direction of a place.
+hear from | A2 | nhận được tin của | To get a letter, call or message from someone.
+hear of | B1 | nghe nói về | To know that something exists.
+hold back* | B2 | kìm lại, giữ lại | To stop something from moving or showing.
+hold on | B1 | giữ chặt, chờ một chút | To keep your hand around something, or to wait.
+hold on to | B2 | giữ chặt, giữ lại | To keep something and not let it go.
+hold out* | B2 | chìa ra, cầm cự | To put your hand in front of you, or to continue to resist.
+hold up* | B2 | giơ lên, trì hoãn | To lift something, or to make it late.
+hurry up | A2 | nhanh lên | To move or do something faster.
+in a hurry | B1 | vội vàng | Wanting to do something fast.
+in addition | B1 | thêm vào đó | Also; used to add a fact.
+in advance | B1 | trước | Before something happens.
+in case | B1 | phòng khi | Because something might happen.
+in charge | B1 | phụ trách | Having control and responsibility.
+in charge of | B1 | phụ trách | Having control of something.
+in common | B1 | chung, giống nhau | Shared by two or more people.
+in fact | B1 | thực ra | Used to say what is really true.
+in favor of | B2 | ủng hộ | Supporting an idea.
+in favour of | B2 | ủng hộ | Supporting an idea.
+in front of | A1 | ở phía trước | Before or facing something.
+in general | B1 | nói chung | Usually, or in most cases.
+in love | A2 | đang yêu | Feeling love for someone.
+in order to | B1 | để, nhằm | With the purpose of doing something.
+in other words | B1 | nói cách khác | Used to say the same thing in a simpler way.
+in particular | B1 | đặc biệt là | More than others.
+in spite of | B1 | mặc dù, bất chấp | Used when something does not stop another thing.
+in terms of | B2 | xét về | Used to say which part of something you mean.
+in the end | A2 | cuối cùng | Finally, after everything.
+in the meantime | B2 | trong lúc đó | Between now and a later time.
+in time | A2 | kịp lúc | Early enough.
+in touch | B1 | giữ liên lạc | Still talking or writing to each other.
+in vain | C1 | vô ích | Without success.
+instead of | A2 | thay vì | In the place of something.
+keep an eye on | B2 | để mắt đến, trông chừng | To watch something carefully.
+keep away | B1 | tránh xa | To not go near.
+keep on | B1 | cứ tiếp tục | To continue doing something.
+keep out* | B1 | không cho vào, tránh ra | To stop someone from entering.
+keep up | B1 | theo kịp, duy trì | To move at the same speed, or to continue.
+keep up with | B2 | theo kịp | To stay at the same level as someone.
+knock down* | B2 | đánh ngã, phá đổ | To hit someone so that they fall, or to destroy a building.
+knock out* | B2 | đánh bất tỉnh, loại khỏi cuộc | To hit someone so that they cannot wake, or to beat them in a game.
+lay down* | B2 | đặt xuống, đề ra | To put something down, or to make a rule.
+lead to | B1 | dẫn đến | To make something happen.
+leave behind* | B1 | bỏ lại, để quên | To go away without someone or something.
+leave out* | B1 | bỏ sót, bỏ qua | To not include something.
+let down* | B2 | làm thất vọng | To not do what someone hoped you would do.
+let go | B1 | buông ra | To stop holding something.
+let go of | B1 | buông ra | To stop holding something.
+let in* | B1 | cho vào | To allow someone to enter.
+let off* | C1 | tha, cho nổ | To not punish someone, or to make something explode.
+let out* | B2 | thả ra, thốt ra | To allow to leave, or to make a sound.
+lie down | A2 | nằm xuống | To put your body flat to rest.
+light up* | B2 | sáng lên, bừng sáng | To become bright.
+live on | B1 | sống nhờ vào | To have a certain amount of money or food.
+live up to | C1 | xứng với, đáp ứng | To be as good as people hoped.
+log in | A2 | đăng nhập | To enter a computer system.
+long for | C1 | khao khát | To want something very much.
+look after | A2 | chăm sóc, trông nom | To take care of someone or something.
+look around | A2 | nhìn quanh | To turn your head to see what is near you.
+look at | A1 | nhìn vào | To turn your eyes to something.
+look back | B1 | nhìn lại, nhớ lại | To think about the past.
+look down on | B2 | coi thường | To think you are better than someone.
+look for | A1 | tìm kiếm | To try to find something.
+look forward to | B1 | mong chờ | To feel happy about something that will happen.
+look into | B2 | xem xét, điều tra | To try to find the facts about something.
+look like | A1 | trông giống | To have the same appearance as something.
+look on | C1 | đứng nhìn | To watch without helping.
+look out | B1 | cẩn thận, nhìn ra ngoài | To be careful, or to see outside.
+look out for | B1 | để ý, coi chừng | To watch carefully for something.
+look over* | B2 | xem qua | To check something quickly.
+look through | B1 | xem lướt, nhìn xuyên qua | To read something quickly.
+look up* | A2 | tra cứu, nhìn lên | To find a fact in a book, or to raise your eyes.
+look up to | B2 | kính trọng, ngưỡng mộ | To respect and admire someone.
+lose sight of | C1 | mất hút, quên mất | To stop seeing or remembering something.
+make a living | B1 | kiếm sống | To earn the money you need.
+make ends meet | C1 | đủ sống | To have just enough money to live.
+make fun of | B2 | chế giễu | To laugh at someone in an unkind way.
+make it | B2 | làm được, đến kịp | To succeed, or to arrive in time.
+make out* | B2 | nhìn ra, hiểu được | To see, hear or understand with difficulty.
+make sense | B1 | hợp lý, có nghĩa | To be clear and easy to understand.
+make sure | A2 | đảm bảo, chắc chắn | To check that something is true or done.
+make up* | B1 | bịa ra, làm hòa, tạo nên | To invent a story, to be friends again, or to form something.
+make up for | B2 | bù đắp cho | To do something good after something bad.
+make up your mind | B1 | quyết định | To decide.
+make use of | B2 | tận dụng | To use something for a purpose.
+mess up* | B2 | làm hỏng, làm lộn xộn | To do something badly, or to make it untidy.
+miss out | B2 | bỏ lỡ | To lose a chance to do something.
+mix up* | B1 | nhầm lẫn, trộn lẫn | To think that one thing is another.
+move in | B1 | dọn đến ở | To start to live in a new home.
+move on | B1 | đi tiếp, chuyển sang việc khác | To leave something and start the next thing.
+move out | B1 | dọn đi | To leave your home for a new one.
+next to | A1 | bên cạnh | Beside; very near.
+no longer | B1 | không còn nữa | Not now, but true before.
+no matter | B1 | bất kể | Used to say that something does not change the result.
+of course | A1 | tất nhiên | Used to say yes strongly, or that something is clear.
+on behalf of | C1 | thay mặt cho | For someone else, or in their place.
+on board | B1 | trên tàu, trên máy bay | On a ship, train or plane.
+on fire | B1 | đang cháy | Burning.
+on foot | A2 | đi bộ | Walking.
+on purpose | B1 | cố ý | Because you wanted to, not by accident.
+on the contrary | B2 | ngược lại | Used to say that the opposite is true.
+on the other hand | B1 | mặt khác | Used to show a different side of something.
+on the verge of | C1 | sắp, bên bờ vực | Very near to doing something.
+on time | A2 | đúng giờ | Not early and not late.
+on top of | A2 | trên đỉnh, thêm vào | On the highest part, or in addition to.
+once again | B1 | một lần nữa | One more time.
+out of breath | B1 | hết hơi, thở dốc | Breathing fast after running.
+out of date | B1 | lỗi thời, hết hạn | Old and not useful now.
+out of order | B1 | bị hỏng | Not working.
+out of sight | B2 | khuất tầm mắt | Where you cannot see it.
+out of the blue | C1 | bất thình lình | Suddenly, when nobody expected it.
+pass away | B2 | qua đời | To die. A polite way to say it.
+pass by | B1 | đi ngang qua | To go past.
+pass on* | B2 | truyền lại, chuyển tiếp | To give something to the next person.
+pass out | B2 | ngất xỉu | To become unconscious for a short time.
+pay attention | A2 | chú ý | To watch or listen carefully.
+pay back* | B1 | trả lại tiền, trả thù | To return money, or to hurt someone who hurt you.
+pay off* | B2 | trả hết nợ, có kết quả tốt | To finish paying a debt, or to have a good result.
+pick out* | B2 | chọn ra, nhận ra | To choose or see one thing in a group.
+pick up* | A2 | nhặt lên, đón | To lift something, or to collect someone by car.
+play a role | B1 | đóng vai trò | To be part of why something happens.
+point out* | B2 | chỉ ra | To tell or show someone a fact.
+pull down* | B2 | kéo xuống, phá bỏ | To destroy a building.
+pull off* | C1 | làm được việc khó, cởi ra | To do something difficult, or to remove by pulling.
+pull out* | B2 | rút ra, rút lui | To take out, or to leave something you had agreed to.
+pull over | B2 | tấp vào lề | To drive to the side of the road and stop.
+pull through | C1 | qua khỏi | To live after a serious illness.
+pull together | C1 | chung sức | To work hard as a group.
+pull yourself together | C1 | trấn tĩnh lại | To become calm again.
+put away* | B1 | cất đi | To put something in the place where you keep it.
+put back* | A2 | đặt lại chỗ cũ | To return something to its place.
+put down* | A2 | đặt xuống, đàn áp | To place something on a table or floor.
+put forward* | C1 | đề xuất | To offer an idea for others to discuss.
+put in* | B1 | lắp đặt, bỏ vào | To place inside something.
+put off* | B2 | trì hoãn, làm mất hứng | To do something later than planned.
+put on* | A1 | mặc vào, bật | To cover part of your body with clothes, or to start a machine.
+put out* | B1 | dập tắt, đưa ra | To make a fire or a light stop.
+put pressure on | B2 | gây áp lực lên | To try to make someone do something.
+put together* | B1 | lắp ráp, tập hợp | To join parts to make something.
+put up* | B2 | dựng lên, treo lên | To build something, or to fix it on a wall.
+put up with | B2 | chịu đựng | To accept something unpleasant without complaining.
+rather than | B1 | thay vì, hơn là | Instead of.
+reach out | B2 | với tay ra, liên hệ | To stretch your arm, or to ask for or offer help.
+refer to | B1 | nhắc đến, tham khảo | To talk about something, or to look at it for facts.
+rely on | B1 | dựa vào, tin cậy | To need or trust someone.
+result in | B2 | dẫn đến | To make something happen in the end.
+ring up* | B1 | gọi điện thoại | To phone someone.
+rip off* | B2 | xé ra, lừa tiền | To tear something away, or to ask for too much money.
+rule out* | C1 | loại trừ | To decide that something is not possible.
+run across | B2 | tình cờ gặp | To meet or find by chance.
+run after | B1 | chạy theo, đuổi theo | To chase someone.
+run away | A2 | chạy trốn | To leave quickly because you are afraid or unhappy.
+run into | B2 | tình cờ gặp, đâm vào | To meet by chance, or to hit something.
+run out | B1 | cạn kiệt, chạy ra | To be used until nothing is left.
+run out of | B1 | hết, cạn | To have no more of something.
+run over* | B2 | cán phải, đọc lướt | To hit someone with a car.
+see off* | B2 | tiễn | To go with someone who is leaving and say goodbye.
+see through* | C1 | nhìn thấu | To understand that someone is not telling the truth.
+see to | C1 | lo liệu | To deal with something.
+sell out | B1 | bán hết | To have no more to sell.
+send for | B2 | cho gọi đến | To ask someone to come.
+send off* | B1 | gửi đi | To post something.
+set about | C1 | bắt tay vào | To start doing something.
+set aside* | C1 | để dành, gạt sang một bên | To keep something for later.
+set fire to | B2 | đốt | To make something start burning.
+set free* | B1 | thả tự do | To let a person or animal leave.
+set in | C1 | bắt đầu và kéo dài | To begin and seem likely to continue.
+set off* | B1 | khởi hành, kích hoạt | To start a journey, or to make something start.
+set on fire* | B2 | đốt cháy | To make something start burning.
+set out | B2 | lên đường, bắt đầu | To start a journey or a plan.
+set up* | B1 | thành lập, dựng lên | To start a business, or to make something ready to use.
+settle down | B2 | ổn định cuộc sống, lắng xuống | To start a quiet life in one place, or to become calm.
+shake hands | B1 | bắt tay | To hold someone's hand to say hello or to agree.
+show off* | B1 | khoe khoang | To try to make people admire you.
+show up | B1 | xuất hiện, đến | To arrive.
+shut down* | B2 | đóng cửa, tắt máy | To stop working.
+shut up | B1 | im miệng | To stop talking. This is rude.
+sign up | B1 | đăng ký | To say that you will join something.
+sit down | A1 | ngồi xuống | To move from standing to a chair.
+sit up | B1 | ngồi dậy, thức khuya | To rise from lying to sitting.
+slow down* | A2 | chậm lại | To move less fast.
+so far | B1 | cho đến nay | Until now.
+sooner or later | B1 | sớm muộn gì | At some time in the future, for certain.
+sort out* | B2 | giải quyết, sắp xếp | To solve a problem, or to put in order.
+speak up | B1 | nói to lên, lên tiếng | To talk louder, or to say what you think.
+spread out* | B2 | trải ra, tản ra | To open something flat, or to move apart.
+stand by | B2 | ủng hộ, sẵn sàng | To help a friend in trouble, or to be ready.
+stand for | B1 | viết tắt của, đại diện cho | To be a short form of something.
+stand out | B2 | nổi bật | To be easy to see or better than others.
+stand up | A1 | đứng dậy | To rise to your feet.
+stand up for | B2 | bảo vệ, bênh vực | To defend someone or an idea.
+stand up to | C1 | đương đầu với | To refuse to be treated badly.
+start over | B1 | bắt đầu lại | To begin again.
+stay away | B1 | tránh xa | To not go near.
+stay up | A2 | thức khuya | To not go to bed.
+step back | B2 | lùi lại | To move back, or to think about something calmly.
+stick out* | B2 | nhô ra, thè ra | To be further out than the rest.
+stick to | B2 | bám vào, giữ vững | To continue with a plan and not change.
+such as | A2 | chẳng hạn như | For example.
+switch off* | A2 | tắt | To stop a machine or light.
+switch on* | A2 | bật | To start a machine or light.
+take a deep breath | B1 | hít một hơi sâu | To fill your body with air, often to be calm.
+take a look | A2 | xem thử | To look at something quickly.
+take a seat | A2 | ngồi xuống | To sit down.
+take advantage of | B2 | tận dụng, lợi dụng | To use a chance, or to use a person in an unfair way.
+take after | B2 | giống (cha mẹ) | To look or be like an older person in your family.
+take apart* | B2 | tháo rời | To separate something into its parts.
+take away* | A2 | lấy đi | To remove something.
+take back* | B1 | lấy lại, rút lại lời | To return something, or to say that your words were wrong.
+take care | A2 | cẩn thận, bảo trọng | To be careful.
+take care of | A2 | chăm sóc, lo liệu | To look after someone, or to deal with something.
+take down* | B2 | hạ xuống, ghi lại | To remove from a high place, or to write something.
+take for granted* | B2 | coi là đương nhiên | To not value something because you always have it.
+take in* | B2 | tiếp thu, lừa, cho ở nhờ | To understand, to trick, or to give a home to.
+take into account | B2 | tính đến, xét đến | To think about something before deciding.
+take off* | A2 | cởi ra, cất cánh | To remove clothes, or to leave the ground and fly.
+take on* | B2 | đảm nhận, tuyển | To accept work, or to give someone a job.
+take out* | A2 | lấy ra, dẫn đi chơi | To remove from a place.
+take over* | B2 | tiếp quản | To get control of something.
+take part | A2 | tham gia | To do something with other people.
+take part in | A2 | tham gia vào | To do something with other people.
+take place | B1 | diễn ra | To happen.
+take the place of | B2 | thay thế | To be used instead of something.
+take time | A2 | mất thời gian | To need a long time.
+take turns | B1 | thay phiên nhau | To do something one after another.
+take up* | B2 | bắt đầu (sở thích), chiếm chỗ | To start a hobby, or to use space or time.
+talk over* | B2 | bàn bạc | To discuss something with someone.
+tear down* | B2 | phá bỏ | To destroy a building.
+tear up* | B2 | xé vụn | To pull paper into small pieces.
+tell apart* | B2 | phân biệt | To see the difference between two things.
+tell off* | B1 | la mắng | To speak angrily to someone who did something wrong.
+thanks to | B1 | nhờ có | Because of someone or something good.
+think of | A2 | nghĩ đến, nghĩ ra | To have an idea or opinion about something.
+think over* | B2 | suy nghĩ kỹ | To think about something carefully.
+throw away* | A2 | vứt đi | To put something in the bin.
+throw up | B2 | nôn | To be sick.
+throw out* | B2 | vứt đi, đuổi ra | To put in the bin, or to make someone leave.
+trip over | B2 | vấp phải | To hit your foot on something and fall.
+try on* | A2 | mặc thử | To put on clothes to see if they fit.
+try out* | B1 | thử dùng | To use something to see if it is good.
+turn around* | B1 | quay lại | To move so that you face the other way.
+turn away* | B2 | quay đi, từ chối cho vào | To move your face away, or to not let someone in.
+turn back | B1 | quay trở lại | To go back the way you came.
+turn down* | B1 | vặn nhỏ, từ chối | To make quieter, or to say no to an offer.
+turn into | B1 | biến thành | To change and become something else.
+turn off* | A1 | tắt | To stop a machine or light.
+turn on* | A1 | bật | To start a machine or light.
+turn out | B2 | hóa ra | To happen or be found to be in the end.
+turn over* | B1 | lật lại | To move something so that the other side is up.
+turn to | B2 | tìm đến, quay sang | To ask someone for help.
+turn up* | B1 | xuất hiện, vặn to | To arrive, or to make louder.
+up to | B1 | tới, tùy thuộc vào | As many as; or decided by someone.
+up to date | B1 | cập nhật, hiện đại | Having the newest facts or style.
+use up* | B1 | dùng hết | To use all of something.
+used to | A2 | đã từng | Was true often in the past, but not now.
+wait for | A1 | chờ đợi | To stay until someone comes or something happens.
+wake up* | A1 | thức dậy, đánh thức | To stop sleeping, or to make someone stop.
+walk out | B2 | bỏ ra ngoài | To leave suddenly because you are angry.
+warm up* | B1 | khởi động, hâm nóng | To become warmer, or to get ready for sport.
+wash up* | A2 | rửa bát, dạt vào bờ | To clean plates, or to be brought to land by the sea.
+watch out | B1 | coi chừng | To be careful.
+wear off | C1 | phai dần, hết tác dụng | To slowly stop having an effect.
+wear out* | B2 | làm mòn, làm kiệt sức | To use until it is no good, or to make very tired.
+wipe out* | C1 | xóa sổ | To destroy completely.
+work on | B1 | làm việc về, cải thiện | To spend time making or improving something.
+work out* | B1 | tìm ra, tập thể dục, tiến triển tốt | To find an answer, to do exercise, or to end well.
+worry about | A2 | lo lắng về | To keep thinking about a problem.
+write down* | A2 | ghi lại | To put words on paper.

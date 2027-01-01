@@ -56,8 +56,8 @@ local steps = {
         learn.setPractice(0); tap(890, 40)
     end},
     {1, function() tap(870, 950); shot("5-settings")
-        local rows = {264, 348, 348, 348, 432, 654, 738}
-        for _, y in ipairs(rows) do tap(700, y) end; shot("5a-changed"); tap(700, 654)
+        local rows = {176, 252, 404, 404, 404, 480, 684, 760}
+        for _, y in ipairs(rows) do tap(700, y) end; shot("5a-changed"); tap(700, 176); tap(700, 176); tap(700, 684)
         for _, y in ipairs(rows) do tap(700, y) end end},
     {1, function() tap(120, 950) end},
     {1, function() tap(150, 650) end},
@@ -149,6 +149,81 @@ local steps = {
         package.loaded.inkleaf_learn.refresh()
         local Saver = require("ui/screensaver")
         Saver:setup(); Saver:show(); shot("8-sleep"); assert(Saver.screensaver_widget); Saver:close_widget(); assert(not Saver.screensaver_widget)
+    end},
+    {1, function()
+        -- Words before and after a part of the book. Counting started when the book opened.
+        local r, learn, lib, Event = reader(), package.loaded.inkleaf_learn, package.loaded.inkleaf_chapter, require("ui/event")
+        local ch, Geom = r.inkleaf_chapters, require("ui/geometry")
+        assert(ch and ch.book, "the book has not been counted")
+        local parts = ch:toc()
+        print("PARTS", #parts, "pages", r.document:getPageCount())
+        for i, p in ipairs(parts) do if i < 9 then print("PART", i, p.page, p.more, p.title, ch.book.chapters[i].n, #ch:words(i)) end end
+        local at; for i = 2, #parts do if not at and #ch:words(i) == 10 then at = i end end
+        r:handleEvent(Event:new("GotoPage", parts[at].page)); shot("10-start")
+        local function middle() r.view.footer:TapFooter{pos = Geom:new{x = 536, y = 1420, w = 0, h = 0}} end
+        assert(ch:offer(parts[at].page), "nothing offered"); middle(); shot("10a-before")
+        local s = lib.last; assert(not s.closed)
+        local words = ch:words(at)
+        s:onPopTap(nil, {pos = Geom:new{x = 300, y = 290}}); shot("10b-crossed"); s:onPopTap(nil, {pos = Geom:new{x = 800, y = 1340}})
+        assert(s.closed and not learn.has(words[1].word) and lib.known()[words[1].word] and learn.has(words[2].word) and learn.has(words[10].word), "words saved")
+        local now = ch:words(at); for _, e in ipairs(now) do for _, o in ipairs(words) do assert(e.word ~= o.word, "offered again") end end
+        -- The last page of this part.
+        r:handleEvent(Event:new("GotoPage", parts[at + 1].page - 1)); shot("11-end")
+        learn.looked = {[words[3].word] = true}; ch.offered = nil
+        assert((ch:offer(parts[at + 1].page - 1) or ""):find("^Review"), "no review offered"); middle(); shot("11a-after")
+        lib.last:onPopTap(nil, {pos = Geom:new{x = 500, y = 1210}}); assert(shelf(), "review is open"); shot("11b-review")
+        for _, c in ipairs(learn.cards) do if c.word == words[2].word then print("SAVED", c.word, c.vi, c.sentence); assert(c.sentence:find("\1") and not c.sentence:find("^…") or #c.sentence > 100) end end
+        tap(890, 40); assert(not shelf() and reader(), "back in the book")
+        ch:overview(); shot("12-book"); lib.last:onPopTap(nil, {pos = Geom:new{x = 500, y = 500}}); shot("12a-useful"); lib.last:onClose()
+        -- Phrases and several meanings, with real look-ups on a page that has them.
+        local lookup, found = package.loaded.inkleaf_lookup, {}
+        local doc = r.document
+        for page = 30, 1700 do
+            if found.phrase and found.split and found.sense then break end
+            local hit = {}
+            local xp, stop = doc:getPageXPointer(page), doc:getPageXPointer(page + 1)
+            local words_ = {}
+            while xp do
+                local a = doc:getNextVisibleWordStart(xp); if not a or doc:compareXPointers(a, stop) ~= 1 then break end
+                local b = doc:getNextVisibleWordEnd(a); if not b or b == xp then break end
+                words_[#words_ + 1] = {a, b, doc:getTextFromXPointers(a, b) or ""}; xp = b
+            end
+            for i, w in ipairs(words_) do
+                local next1, next2, next3 = words_[i + 1], words_[i + 2], words_[i + 3]
+                local low = w[3]:lower()
+                local kind = next1 and (low == "looked" and next1[3] == "up" or low == "took" and next1[3] == "off") and "phrase"
+                    or next2 and (low == "wipe" or low == "bring" or low == "give" or low == "cut" or low == "hold") and ({him = 1, it = 1, them = 1})[next1[3]] and ({back = 1, up = 1, off = 1, out = 1, away = 1})[next2[3]] and "split"
+                    or next1 and low == "right" and next1[3] == "hand" and "sense"
+                if kind and not found[kind] then hit[kind] = w end
+            end
+            for kind, w in pairs(hit) do
+                r:handleEvent(Event:new("GotoPage", page)); UI:forceRePaint()
+                local box = doc:getScreenBoxesFromPositions(w[1], w[2], true)[1]
+                if box then
+                    local pos = Geom:new{x = box.x + box.w / 2, y = box.y + box.h / 2, w = 0, h = 0}
+                    lookup.last = nil
+                    r.highlight:onHold(nil, {ges = "hold", pos = pos, time = 0}); r.highlight:onHoldRelease(nil, {ges = "hold_release", pos = pos, time = 0})
+                    local pop = lookup.last
+                    print("FOUND", kind, page, pop and pop.word, pop and pop.shown, pop and pop.entry.vi, pop and pop.sentence)
+                    if pop and (kind == "sense" or pop.shown) then
+                        found[kind] = true
+                        shot("13-"..kind)
+                        if kind == "phrase" then
+                            local whole = pop.word
+                            assert(whole:find(" ") and learn.has(whole) and pop.other, "phrase saved")
+                            pop:switch(); shot("13a-single"); assert(not learn.has(whole) and not pop.word:find(" "))
+                            pop:switch(); assert(pop.word == whole and learn.has(whole))
+                        elseif kind == "sense" then
+                            assert(pop.entry.vi == "bên phải", pop.entry.vi); pop:use("quyền"); shot("13b-chosen"); pop:use("bên phải")
+                        end
+                    end
+                    if pop then pop:onClose() end
+                end
+            end
+        end
+        assert(found.phrase and found.split and found.sense, "phrases and meanings")
+        learn.refresh()
+        for _, c in ipairs(learn.cards) do if c.word:find(" ") then print("CARD", c.word, c.sentence) end end
     end},
     {1, function() reader().view.footer:TapFooter{pos = require("ui/geometry"):new{x = 50, y = 1420, w = 0, h = 0}} end},
     {3, function() assert(shelf() and not reader(), "Home under the page"); shot("9-home"); assert(io.open(out.."reading.tsv")); print("TEST PASSED"); tap(890, 40) end},

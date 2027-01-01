@@ -69,7 +69,7 @@ struct Scene {
 }
 
 int ink_layout(const InkState *s,InkNode *out,int cap) {
-    if (!s || !out || cap<1 || s->tab<0 || s->tab>3 || s->rows<1 || s->rows>10 || s->view<0 || s->view>11) return -1;
+    if (!s || !out || cap<1 || s->tab<0 || s->tab>3 || s->rows<1 || s->rows>10 || s->view<0 || s->view>11 || s->others>2) return -1;
     Scene d{out,cap,0};
     const char *tabs[]={"Home","Library","Learn","Settings"};
     const int view=s->tab==1||s->tab==2?s->view:0;
@@ -168,15 +168,15 @@ int ink_layout(const InkState *s,InkNode *out,int cap) {
         }
         d.pages(s,true);
     } else if (s->tab==3) {
-        const char *names[]={"Words above difficult words","Save words I look up","Practice","Show first","Daily goal","Sleep screen","Book covers","Browse files"};
-        const int ids[]={6,3,0,5,7,2,1,8};
+        const char *names[]={"Words above difficult words","Words before a chapter","Save words I look up","Practice","Show first","Daily goal","Sleep screen","Book covers","Browse files"};
+        const int ids[]={6,9,3,0,5,7,2,1,8};
         d.label(45,92,910,46,"Learning",17,INK_BOLD);
-        d.label(45,562,910,50,"Kindle",17,INK_BOLD);
-        for (int i=0;i<8;++i) {
+        d.label(45,598,910,46,"Kindle",17,INK_BOLD);
+        for (int i=0;i<9;++i) {
             const int id=ids[i];
-            d.row(i<5?138+i*84:612+(i-5)*84,84,names[i],"@value",id==7?INK_GOAL:id==8?INK_FILES:INK_SETTING+id,id);
+            d.row(i<6?138+i*76:644+(i-6)*76,76,names[i],"@value",id==7?INK_GOAL:id==8?INK_FILES:INK_SETTING+id,id);
         }
-        d.label(45,868,910,42,"InkLeaf 0.10",16,INK_CENTER);
+        d.label(45,874,910,40,"InkLeaf 0.11",16,INK_CENTER);
     } else if (!view) {
         if (s->due) {
             d.label(45,96,190,104,"@duenum",64,center);
@@ -226,10 +226,12 @@ int ink_layout(const InkState *s,InkNode *out,int cap) {
             d.flow(2,44,"@sound",16);
             d.button(45,850,910,119,"Next",INK_NEXTCARD);
         } else {
+            d.flow(2,32,"@count",16);
             d.label(45,546,450,80,"@letter",18,0,INK_LETTER);
             d.label(600,546,355,80,"I don’t know",18,INK_RIGHT|INK_BOLD,INK_UNKNOWN);
             d.keyboard(false);
-            d.button(28,892,944,77,"Check",INK_CHECK);
+            if (s->phrase) { d.framed(28,892,466,77,"Space",INK_KEY_SPACE,17); d.button(506,892,466,77,"Check",INK_CHECK); }
+            else d.button(28,892,944,77,"Check",INK_CHECK);
         }
     } else if (view==INK_VIEW_WORD) {
         d.label(45,88,910,72,"@word",34,INK_BOLD);
@@ -238,9 +240,20 @@ int ink_layout(const InkState *s,InkNode *out,int cap) {
         d.wrap(6,99,"@second",18);
         d.flow(20,40,"@metcap",17,INK_BOLD);
         d.wrap(0,99,"@sentence",18);
-        d.flow(2,40,"@book",16);
-        d.flow(16,40,"@origincap",17,INK_BOLD);
-        d.wrap(0,94,"@origin",17);
+        if (s->others>0) {
+            const int y=795-s->others*66;
+            d.label(45,y-44,910,44,"Other meanings",17,INK_BOLD);
+            for (int i=0;i<s->others;++i) {
+                d.label(45,y+i*66,650,66,"@other",18,0,0,i);
+                d.label(700,y+i*66,255,66,"Use this  ›",16,INK_RIGHT);
+                d.line(45,y+i*66+65,910);
+                d.target(0,y+i*66,1000,66,INK_USE+i);
+            }
+        } else {
+            d.flow(2,40,"@book",16);
+            d.flow(16,40,"@origincap",17,INK_BOLD);
+            d.wrap(0,94,"@origin",17);
+        }
         d.label(45,795,490,62,"Next review",18,INK_BOLD);
         d.label(540,795,415,62,"@when",17,INK_RIGHT);
         const int whole=s->learned?910:440;
@@ -258,9 +271,11 @@ int ink_layout(const InkState *s,InkNode *out,int cap) {
         d.label(s->due?45:272,866,455,100,"Home",20,center,INK_TAB);
         if (s->due) d.label(500,866,455,100,"Review more  ›",20,center,INK_REVIEW);
     } else if (view==INK_VIEW_WORDS) {
-        for (int i=0;i<3;++i) {
-            d.label(i*333,84,333,77,"@list",18,i==s->list?center:INK_CENTER,INK_LIST+i,i);
-            if (i==s->list) d.line(i*333+45,155,243,6);
+        const int kinds[]={0,1,3,2};
+        for (int i=0;i<4;++i) {
+            const int kind=kinds[i];
+            d.label(i*250,84,250,77,"@list",17,kind==s->list?center:INK_CENTER,INK_LIST+kind,kind);
+            if (kind==s->list) d.line(i*250+30,155,190,6);
         }
         if (!s->count) d.label(45,375,910,80,"No words here yet",19,INK_CENTER);
         for (int i=0;i<7 && i<s->count;++i) {

@@ -65,8 +65,10 @@ do
                     local save=plugin.onWordLookedUp
                     plugin.onWordLookedUp=function(this,word,title,manual)
                         if learn.quiet then return true end  -- same word, opened again in the full window
-                        if not manual then learn.log(0,1) end
-                        if not manual and vocabulary().enabled and (learn.isCommon(word) or word:find("^%u") and not learn.known(word) or learn.seenAgain(word)) then return true end
+                        learn.looked=learn.looked or {}
+                        learn.looked[word]=true  -- for the end of the chapter
+                        if not manual and not learn.again then learn.log(0,1) end
+                        if not manual and vocabulary().enabled and (learn.isCommon(word) or word:find("^%u") and not learn.known(word) or word:find(" ",1,true) and not learn.find(word)[1] or learn.seenAgain(word)) then return true end
                         return save(this,word,title,manual)
                     end
                 end
@@ -317,7 +319,7 @@ function Shelf:init()
     }
     local ok,err=pcall(learn.refresh)  -- words looked up since the last time
     if not ok then print("InkLeaf words unavailable",err) end
-    opened()
+    if not self.overlay then opened() end
     learn.loadStudy()
     readSpeeds()
     self.days={}
@@ -336,6 +338,14 @@ function Shelf:init()
                 return
             end
         end
+    end
+    if self.overlay then
+        local wanted,cards={},{}
+        for _,w in ipairs(self.review) do wanted[w]=true end
+        for _,c in ipairs(learn.cards) do if wanted[c.word] then cards[#cards+1]=c end end
+        session=learn.start(os.time(),cards)
+        tab=2
+        self:nextCard()
     end
     self:update()
 end
@@ -362,6 +372,9 @@ function Shelf:update()
     if tab==1 then self:makeChips() end
     st.due,st.saved=#learn.list(0,os.time()),#learn.cards
     self.card=view==5 and word or (view==1 or view==2 or view==11) and session.queue[1] or nil
+    st.phrase=view==11 and self.card and learn.form(self.card):find(" ",1,true) and 1 or 0
+    self.others=view==5 and self.card and learn.others(self.card,2) or {}
+    st.others=#self.others
     st.learned=self.card and self.card.streak>=learn.LEARNED and 1 or 0
     st.has_last=byPath[S:readSetting("lastfile")] and 1 or 0
     st.rows=self.dimen.h>self.dimen.w and 7 or 4
@@ -417,7 +430,7 @@ function Shelf:update()
     else
         local function toggle(v) return v and "On" or "Off" end
         self.values={[0]=self:practiceName(),toggle(covers()),sleepMode()=="Word" and "A word to remember" or sleepMode(),toggle(vocabulary().enabled),"",
-            englishFirst() and "English" or "Vietnamese",
+            englishFirst() and "English" or "Vietnamese",[9]=toggle(S:readSetting("inkleaf_chapter_words")~=false),
             ({[0]="Off","B1 and harder","B2 and harder","C1 and harder"})[S:readSetting("inkleaf_hints_hidden") and 0 or S:readSetting("inkleaf_hints") or 2],st.goal.." min",""}
     end
     st.count=#shown
@@ -508,7 +521,7 @@ function Shelf:learnText(key,i)
         local n=0
         for d=0,st.today do if st.week[d]>=st.goal then n=n+1 end end
         return n.." of "..(st.today+1)..(st.today>0 and " days reached" or " day reached")
-    elseif key=="@list" then return ({"Due","Learning","Known"})[i+1].." "..#learn.list(i,now)
+    elseif key=="@list" then return ({"Due","Learning","Known","Phrases"})[i+1].." "..#learn.list(i,now)
     elseif key=="@speedname" or key=="@speedlast" then
         local b=byPath[S:readSetting("lastfile")]
         if b and (b.seconds or 0)<60 then b=nil end
@@ -554,13 +567,15 @@ function Shelf:learnText(key,i)
     local en=englishFirst() and c.en~=""
     if view==11 then
         if key=="@sentence" then return learn.gap(c,typed,result)
+        elseif key=="@count" then return st.phrase>0 and select(2,learn.form(c):gsub("%S+","")).." words" or ""
         elseif key=="@letter" then return "Show the first letter"
         elseif key=="@verdict" then return result==1 and "Correct" or typed=="" and "This is the word." or "Not quite. Look at the spelling."
-        elseif key=="@typed" then return result==1 and "Again in "..learn.span(learn.interval(c.streak+1)) or typed~="" and "You typed: "..typed or ""
+        elseif key=="@typed" then return result==1 and "Again in "..learn.again(c,session) or typed~="" and "You typed: "..typed or ""
         elseif result==0 and key=="@second" then return en and c.vi or c.vi~="" and learn.mask(c.en,c) or ""
         elseif result==0 and key=="@main" and (en or c.vi=="") then return learn.mask(c.en,c) end
     end
     if key=="@word" then return c.word
+    elseif key=="@other" then return self.others[i+1] and self.others[i+1].vi or ""
     elseif key=="@meaning" then return c.vi~="" and c.vi or c.en
     elseif key=="@main" then return en and c.en or c.vi~="" and c.vi or c.en~="" and c.en or "Not in the dictionaries"
     elseif key=="@second" then return en and c.vi or c.vi~="" and c.en or ""
@@ -570,7 +585,7 @@ function Shelf:learnText(key,i)
     elseif key=="@origincap" then return c.origin~="" and "Word origin" or ""
     elseif key=="@metcap" then return c.sentence~="" and "Where you met it" or ""
     elseif key=="@origin" then return c.origin
-    elseif key=="@again" then return "again in "..learn.span(learn.interval(c.streak+1))
+    elseif key=="@again" then return "again in "..learn.again(c,session)
     elseif key=="@when" then return c.due<=now and "today" or "in "..learn.span(c.due-now) end
     return ""
 end
@@ -674,6 +689,16 @@ function Shelf:onShowingReader()
     UI:close(self)
 end
 function Shelf:act(action)
+    -- A review opened from a book closes back into it.
+    if self.overlay and (action==64 or action==67 or action==10) then
+        if view==11 and result>0 then learn.answer(session,result==1 and "got" or "forgot") end
+        typed,result,tab,view="",0,0,0
+        local done=self.overlay
+        UI:close(self)
+        active=nil
+        done()
+        return true
+    end
     local sure=confirm and action==69
     confirm=action==69 and not sure
     if action==1 then self:onShowingReader(); UI:quit(); return true
@@ -707,7 +732,7 @@ function Shelf:act(action)
         if out then out:write(({10,20,30,45})[action-89],"\n"); out:close() end
     elseif view==11 and action>=100 and action<139 then
         if action==137 then typed=typed:sub(1,-2)
-        elseif action<126 and #typed<20 then typed=typed..string.char(action-3)
+        elseif (action<126 or action==136 and typed~="") and #typed<20 then typed=typed..(action==136 and " " or string.char(action-3))
         else return true end
     elseif action==139 then digits=not digits
     elseif action==140 then
@@ -716,6 +741,12 @@ function Shelf:act(action)
     elseif action==141 then typed=learn.form(self.card):sub(1,1):lower()
     elseif action==142 then typed,result="",2
     elseif action==143 then learn.answer(session,result==1 and "got" or "forgot"); self:nextCard()
+    elseif action>=145 and action<147 then
+        local other=self.others[action-144]
+        if not other or not self.card then return true end
+        learn.use(self.card,other.vi)
+        learn.choose(self.card.word,other.vi)
+    elseif action==59 then S:saveSetting("inkleaf_chapter_words",S:readSetting("inkleaf_chapter_words")==false)
     elseif action==144 or action==50 then learn.setPractice((learn.practice()+1)%3)
     elseif action==138 then query=""
     elseif action==137 then query=query:sub(1,-2)
@@ -743,7 +774,7 @@ function Shelf:act(action)
     elseif action==67 then
         require("apps/reader/readerui"):showReader(S:readSetting("lastfile"))
         return true
-    elseif action>=70 and action<73 then list,page,view=action-70,1,4
+    elseif action>=70 and action<74 then list,page,view=action-70,1,4
     elseif action>=80 and action<87 then
         word=self.words[(page-1)*7+action-79]
         if not word then return true end
@@ -802,6 +833,9 @@ function Shelf:onShelfTap(_,g)
     local action=layout.hit(self.nodes,self.count,math.floor(1000*g.pos.x/self.dimen.w),math.floor(1000*g.pos.y/self.dimen.h))
     if action==24 or action==67 or action>=30 and action<40 then pcall(self.press,self,action) end
     return self:act(action)
+end
+package.loaded.inkleaf_review=function(words,done)
+    UI:show(Shelf:new{overlay=done,review=words},"ui")
 end
 function FM:showFiles(dir,focus,selected)
     if selected or self.instance then return normal(self,dir,focus,selected) end

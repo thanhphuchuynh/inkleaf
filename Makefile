@@ -12,7 +12,7 @@ build/index: index.cpp | build
 build/home: home.cpp kindle.h learn.h library.h shelf.cpp shelf.h third_party/stb_truetype.h | build
 	$(CXX) $(CXXFLAGS) home.cpp shelf.cpp -o $@
 test: build/shelf.so build/index build/home
-	cp $(APP)/shelf.lua $(APP)/learn.lua $(APP)/library.lua $(APP)/levels.tsv $(APP)/words.tsv build
+	cp $(APP)/shelf.lua $(APP)/learn.lua $(APP)/library.lua $(APP)/levels.tsv $(APP)/words.tsv $(APP)/senses.txt build
 	KO_HOME=build luajit test.lua
 	sh -n $(APP)/start.sh
 	sh -n package/documents/InkLeaf.sh
@@ -26,5 +26,5 @@ arm:
 archive: test
 	rm -f build/InkLeaf-Basic4.zip
 	cd package && zip -q ../build/InkLeaf-Basic4.zip extensions/inkleaf/config.xml extensions/inkleaf/menu.json documents/InkLeaf.sh inkleaf/icon.png \
-		inkleaf/index inkleaf/home inkleaf/shelf.lua inkleaf/learn.lua inkleaf/library.lua inkleaf/hints.lua inkleaf/lookup.lua inkleaf/page.lua inkleaf/sleep.lua inkleaf/levels.tsv inkleaf/words.tsv inkleaf/start.sh inkleaf/patches/1-inkleaf-home.lua \
+		inkleaf/index inkleaf/home inkleaf/shelf.lua inkleaf/learn.lua inkleaf/library.lua inkleaf/hints.lua inkleaf/lookup.lua inkleaf/page.lua inkleaf/chapter.lua inkleaf/sleep.lua inkleaf/levels.tsv inkleaf/words.tsv inkleaf/senses.txt inkleaf/start.sh inkleaf/patches/1-inkleaf-home.lua \
 		inkleaf/patches/2-inkleaf.lua inkleaf/patches/21-inkleaf-wait.lua inkleaf/patches/22-inkleaf-hints.lua inkleaf/patches/8-inkleaf-state.lua

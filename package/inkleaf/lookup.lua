@@ -59,19 +59,19 @@ end
 -- when it would hide the word.
 function Pop:build()
     self:free()
-    self.hits, self.boxes_ = {}, {}
+    self.hits, self.boxes_, self.lines = {}, {}, {}
     local e, px = self.entry, function(n) return self:px(n) end
     local left, width = px(12), self.dimen.w - 2 * px(12)
     local x, w, y = left + px(20), width - 2 * px(20), px(10)
     local sentence = self.mode == "sentence"
-    local taken = self:text(sentence and "Sentence" or self.word, x, y, w - px(110), px(46), sentence and 18 or 25, true)
+    local taken = self:text(sentence and "Sentence" or self.shown or self.word, x, y, w - px(110), px(46), sentence and 18 or 25, true)
     if not sentence then
         if e.level ~= "" then  -- a small box, as in "B2"
             local at = x + taken + px(10)
             local wide = self:text(e.level, at + px(7), y + px(14), px(40), px(22), 13)
             self.boxes_[#self.boxes_ + 1] = {x = at, y = y + px(14), w = wide + px(14), h = px(22)}
         end
-        local sound = (e.form:lower() ~= self.word:lower() and e.form.."   " or "")..e.ipa..(e.ipa ~= "" and "   " or "")..e.kind
+        local sound = (e.form:lower() ~= (self.shown or self.word):lower() and e.form.."   " or "")..e.ipa..(e.ipa ~= "" and "   " or "")..e.kind
         if sound ~= "" then self:text(sound, x, y + px(44), w - px(60), px(22), 14); y = y + px(18) end
     end
     self:text("×", x + w - px(40), px(10), px(54), px(54), 26, false, true)
@@ -103,6 +103,25 @@ function Pop:build()
         end
         if self.mode == "en" then self:text("All dictionaries  ›", x, y + px(6), w, px(36), 15, true); y = y + px(42) end
         if self.mode == "en" then self:hit(left, y - px(46), width, px(56), function() self:full() end) end
+        -- A tap on a line below the meaning changes the word, or the meaning that is kept.
+        local function line(text, button, bold, height, action)
+            y = y + px(height == 48 and 0 or 8)
+            self.lines[#self.lines + 1] = {x = x, y = y, w = w}
+            self:text(text, x, y, w - px(165), px(height), 17)
+            self:text(button, x + w - px(160), y, px(160), px(height), bold and 17 or 14, bold, false, nil, true)
+            self:hit(left, y, width, px(height), action)
+            y = y + px(height)
+        end
+        if not self.mode then
+            for i, s in ipairs(learn.others(e)) do
+                if i == 1 then y = y + px(8) end
+                line(s.vi, "Use this  ›", false, 48, function() self:use(s.vi) end)
+            end
+            if self.other then
+                local phrase = self.other.phrase
+                line(phrase and "Part of a phrase" or "Only the word", self.other.word.."  ›", true, 52, function() self:switch() end)
+            end
+        end
         local list = {
             {text = "English", full = self.mode == "en", action = function() self:show("en") end},
             {text = "Origin", full = self.mode == "origin", action = function() self:show("origin") end},
@@ -116,7 +135,7 @@ function Pop:build()
     for _, b in ipairs(self.boxes or {}) do
         if b.y + b.h > top and b.y > height + px(12) then top = px(12); break end
     end
-    for _, list in ipairs{self.items, self.boxes_, self.hits} do for _, i in ipairs(list) do i.y = i.y + top end end
+    for _, list in ipairs{self.items, self.boxes_, self.hits, self.lines} do for _, i in ipairs(list) do i.y = i.y + top end end
     self.frame = Geom:new{x = left, y = top, w = width, h = height}
 end
 -- Where the sentence stands on the page, for the grey bars behind it.
@@ -132,7 +151,39 @@ function Pop:places()
     if not ok then print("InkLeaf sentence:", err) end
     return self.marks
 end
+-- The other words of a phrase, darkened like the word that was held.
+function Pop:phrasePlaces()
+    if self.parts then return self.parts end
+    self.parts = {}
+    local ok, err = pcall(function()
+        local doc, p = self.ui.document, self.phrase
+        if not p or not self.at or not doc.getNextVisibleWordStart then return end
+        local function walk(steps, want)
+            local xp = self.at
+            for _ = 1, math.abs(steps) do
+                if steps > 0 then xp = doc:getNextVisibleWordStart(doc:getNextVisibleWordEnd(xp)) else xp = doc:getPrevVisibleWordStart(xp) end
+                if not xp then return end
+            end
+            local stop = doc:getNextVisibleWordEnd(xp)
+            if stop and (doc:getTextFromXPointers(xp, stop) or ""):lower():find(want, 1, true) == 1 then
+                for _, b in ipairs(doc:getScreenBoxesFromPositions(xp, stop, true) or {}) do table.insert(self.parts, b) end
+            end
+        end
+        for i = p.from, p.to do
+            local inside = not p.split or i == p.from or i >= p.split
+            if inside and (i < p.held or i > p.heldTo) then walk(i - p.held, p.words[i].low) end
+        end
+    end)
+    if not ok then print("InkLeaf phrase:", err) end
+    -- Reading text clears the selection on the page: select the word again.
+    local word = self.ui.highlight and self.ui.highlight.selected_text
+    if word and word.pos0 and word.pos1 then pcall(self.ui.document.getTextFromXPointers, self.ui.document, word.pos0, word.pos1, true) end
+    return self.parts
+end
 function Pop:paintTo(bb, x, y)
+    if self.shown and self.mode ~= "sentence" and self.ui.view.view_mode == "page" then
+        for _, b in ipairs(self:phrasePlaces()) do bb:darkenRect(x + b.x, y + b.y, b.w, b.h, .3) end
+    end
     if self.mode == "sentence" and self.ui.view.view_mode == "page" then
         for _, b in ipairs(self:places()) do bb:darkenRect(x + b.x, y + b.y, b.w, b.h, .18) end
     end
@@ -143,6 +194,7 @@ function Pop:paintTo(bb, x, y)
         if b.full then bb:paintRoundedRect(x + b.x, y + b.y, b.w, b.h, BLACK, round)
         else bb:paintBorder(x + b.x, y + b.y, b.w, b.h, line, BLACK, round) end
     end
+    for _, l in ipairs(self.lines) do bb:paintRect(x + l.x, y + l.y, l.w, math.max(1, math.floor(line / 2)), BB.COLOR_DARK_GRAY) end
     for _, i in ipairs(self.items) do i.widget:paintTo(bb, x + i.x, y + i.y) end
 end
 function Pop:redraw()
@@ -150,11 +202,35 @@ function Pop:redraw()
     local old, page = self.frame, self.marked
     self:build()
     self.marked = self.mode == "sentence"
-    local area = (page or self.marked) and self.dimen or old:combine(self.frame)
+    local area = (page or self.marked or self.page_changed) and self.dimen or old:combine(self.frame)
+    self.page_changed = nil
     UI:setDirty("all", function() return "ui", area end)  -- the page shows where the pop-up got smaller
 end
 function Pop:show(mode)
     self.mode = self.mode ~= mode and mode or nil
+    self:redraw()
+end
+-- Keep another meaning of this word.
+function Pop:use(vi)
+    learn.use(self.entry, vi)
+    self.entry.list = {}
+    for i, s in ipairs({{vi = vi, en = self.entry.en}, unpack(learn.others(self.entry, 9))}) do self.entry.list[i] = s.en end
+    learn.choose(self.word, vi)
+    self:redraw()
+end
+-- Between a phrase and the single word. What was saved by itself follows the choice.
+function Pop:switch()
+    local other = self.other
+    if not other.entry then other.entry = learn.describe({other.word}, {self.marked_sentence})[other.word] end
+    local was = {word = self.word, entry = self.entry, shown = self.shown, phrase = self.phrase, old = self.old}
+    if self.saved and not self.old then learn.remove(self.word) end
+    self.word, self.entry, self.shown, self.phrase, self.other, self.old = other.word, other.entry, other.shown, other.phrase, was, other.old
+    if self.old == nil then self.old = learn.has(self.word) end
+    learn.again = true  -- one look-up, not two
+    self.ui:handleEvent(Event:new("WordLookedUp", self.word, self.title))
+    learn.again = nil
+    self.saved = learn.has(self.word)
+    self.page_changed = true
     self:redraw()
 end
 function Pop:save()
@@ -245,7 +321,7 @@ end
 function M.open(dictionary, word, boxes, link, close_callback)
     local ui = dictionary.ui
     local hints = ui.inkleaf_hints
-    if select(2, word:gsub("%S+", "")) > 3 or hints and not hints:english() then return false end
+    if select(2, word:gsub("%S+", "")) > 4 or hints and not hints:english() then return false end
     local util = require("ffi/util")
     local s1, u1 = util.gettime()
     local title = ui.doc_props and ui.doc_props.display_title or ""
@@ -258,11 +334,28 @@ function M.open(dictionary, word, boxes, link, close_callback)
             sentence = learn.sentence(before, ui.highlight.selected_text.text or word, after)
         end
     end
-    local entry = learn.describe({word}, {sentence})[word]
+    -- A phrase around the word comes first; the word itself is one tap away.
+    local marked = sentence ~= "" and sentence or "\1"..word.."\2"
+    local t, from, to = learn.tokens(marked)
+    local ok, phrase = pcall(learn.phrase, t, from, to)
+    if not ok then print("InkLeaf phrase:", phrase); phrase = nil end
+    local single, shown, other = word, nil, nil
+    if phrase then
+        phrase.held, phrase.heldTo, phrase.words = from, to, t
+        local parts = {}
+        for i = phrase.from, phrase.to do
+            if not phrase.split or i == phrase.from or i >= phrase.split then parts[#parts + 1] = t[i].low
+            elseif parts[#parts] ~= "…" then parts[#parts + 1] = "…" end
+        end
+        word, shown = phrase.word, table.concat(parts, " ")
+        if from == to then other = {word = single} end
+    end
+    local entry = learn.describe({word}, {marked})[word]
     if entry.vi == "" and entry.en == "" then return false end
     sentence = sentence:gsub("[\1\2]", ""):gsub("^…\194\160", ""):gsub("\194\160…$", "")
+    local old = learn.has(word)
     ui:handleEvent(Event:new("WordLookedUp", word, title))
-    local pop = Pop:new{ui = ui, dictionary = dictionary, highlight = dictionary.highlight, word = word, entry = entry, title = title,
+    local pop = Pop:new{marked_sentence = marked, shown = shown, phrase = phrase, other = other, old = old,ui = ui, dictionary = dictionary, highlight = dictionary.highlight, word = word, entry = entry, title = title,
         boxes = boxes, link = link, close_callback = close_callback, sentence = sentence, at = at, saved = learn.has(word)}
     UI:show(pop, "ui", pop.frame)
     local s2, u2 = util.gettime()
@@ -270,6 +363,7 @@ function M.open(dictionary, word, boxes, link, close_callback)
     M.last = pop
     return true
 end
+M.Pop = Pop
 function M.install()
     local RD = require("apps/reader/modules/readerdictionary")
     local stock = RD.stardictLookup

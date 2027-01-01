@@ -51,7 +51,7 @@ end
 -- InkLeaf's own dictionary (see dictionary.py): sorted lines, so a binary search reads
 -- a few hundred bytes. Returns a list of entries, the usual part of speech first.
 local names = {n = "danh từ", v = "động từ", a = "tính từ", r = "trạng từ", p = "giới từ", c = "liên từ", o = "đại từ", i = "thán từ",
-    d = "từ hạn định", m = "số từ", h = "", t = "trợ từ"}
+    d = "từ hạn định", m = "số từ", h = "", t = "trợ từ", s = "cụm động từ", k = "cụm từ"}
 local CEFR = {[0] = "", "B1", "B2", "C1", "C2"}
 local book, size
 function M.find(word)
@@ -82,6 +82,141 @@ function M.find(word)
     end
     return out
 end
+-- The words of a sentence in lower case. `apart`: punctuation stands before the word.
+-- Also returns the first and last word between \1 and \2.
+function M.tokens(sentence)
+    local out, from, to = {}, nil, nil
+    for gap, w in sentence:gsub("’", "'"):gmatch("([^%a]*)(%a[%a']*)") do
+        if gap:find("\1", 1, true) and not from then from = #out + 1 end
+        if gap:find("\2", 1, true) and from and not to then to = #out end
+        out[#out + 1] = {low = (w:lower():gsub("'+$", "")), name = w:find("^%u") ~= nil, apart = gap:gsub("[%s\1\2]", ""):gsub("\194\160", "") ~= ""}
+    end
+    if from and from > #out then from = nil end
+    return out, from, from and math.max(from, to or #out)
+end
+local function set(text) local t = {}; for w in text:gmatch("%S+") do t[w] = true end; return t end
+local auxiliary = {am = "be", is = "be", are = "be", was = "be", were = "be", been = "be", being = "be", has = "have", had = "have", having = "have",
+    does = "do", did = "do", done = "do", doing = "do", ["i'm"] = "be", ["it's"] = "be", ["he's"] = "be", ["she's"] = "be", ["they're"] = "be", ["we're"] = "be", ["you're"] = "be"}
+local function root(w) return auxiliary[w] or M.root and (M.root(w)) or w end
+-- "make up my mind" is listed as "make up your mind".
+local own = {my = "your", his = "your", her = "your", our = "your", their = "your", its = "your", myself = "yourself", himself = "yourself", herself = "yourself",
+    itself = "yourself", themselves = "yourself", ourselves = "yourself"}
+local object = set("it them him her me us you that this these those the a an my your his its our their some any all every everything something himself herself themselves myself yourself")
+local follow = set("and but or to with when before after as while so for again then if because until from at in by of immediately quickly")
+local noun = set("a an the his my your our its their")
+-- The phrase that holds the words from..to of a sentence: {word, entry, from, to, split}.
+-- Phrases from phrases.txt may have a short object in between, as in "put the lamp out".
+function M.phrase(t, from, to)
+    if not from then return end
+    local function at(s, n)
+        if s > 1 and not t[s].apart and noun[t[s - 1].low] then return end  -- "his hand in": not a verb
+        for i = s + 1, s + n - 1 do if t[i].apart then return end end
+        local tail = {}
+        for i = s + 1, s + n - 1 do tail[#tail + 1] = own[t[i].low] or t[i].low end
+        tail = table.concat(tail, " ")
+        local first, base = t[s].low, root(t[s].low)
+        for _, head in ipairs(base ~= first and {base, first} or {first}) do
+            local name = head.." "..tail
+            local e = M.find(name)[1]
+            if e and (e.class == "s" or e.class == "k") then
+                -- "was used to cut": not a habit.
+                local after = t[s + n]
+                local passive = (name == "be used to" or name == "used to" and s > 1 and auxiliary[t[s - 1].low] == "be") and after and not after.apart
+                    and not after.low:find("ing$") and M.class and M.class(after.low, "to") == "v" and not object[after.low] and M.verb and M.verb(after.low)
+                if not passive then return {word = name, entry = e, from = s, to = s + n - 1} end
+            end
+        end
+    end
+    for n = math.min(5, #t), math.max(2, to - from + 1), -1 do
+        for s = math.max(1, to - n + 1), math.min(from, #t - n + 1) do
+            local found = at(s, n)
+            if found then return found end
+        end
+    end
+    if from ~= to then return end
+    local function split(verb, particle)
+        if not object[t[verb + 1].low] then return end
+        for i = verb + 1, particle do if t[i].apart then return end end
+        for n = 2, 1, -1 do
+            local after = t[particle + n]
+            if t[particle + n - 1] and (not after or after.apart or follow[after.low]) then
+                local tail = n == 2 and t[particle].low.." "..t[particle + 1].low or t[particle].low
+                local name = root(t[verb].low).." "..tail
+                local e = M.find(name)[1]
+                if e and e.class == "s" then return {word = name, entry = e, from = verb, to = particle + n - 1, split = particle} end
+            end
+        end
+    end
+    for gap = 1, 3 do
+        local found = t[from + gap + 1] and split(from, from + gap + 1) or from - gap - 1 >= 1 and split(from - gap - 1, from)
+        if found then return found end
+    end
+end
+-- Saved with a phrase, a sentence marks only the word that was held: mark the whole phrase.
+function M.widen(sentence, word)
+    if not word:find(" ", 1, true) then return sentence end
+    local t, from, to = M.tokens(sentence)
+    local p = M.phrase(t, from, to)
+    if not p or p.word ~= word then return sentence end
+    local i, out = 0, sentence:gsub("[\1\2]", "")
+    return (out:gsub("%a[%a'’\128\153\226]*", function(w)
+        -- Count words as M.tokens does.
+        i = i + 1
+        local open = i == p.from or p.split and i == p.split
+        local close = i == p.to or p.split and i == p.from
+        if open or close then
+            local tail = w:match("[^%a]+$") or ""
+            w = w:sub(1, #w - #tail)
+            return (open and "\1" or "")..w..(close and "\2" or "")..tail
+        end
+    end))
+end
+
+-- Common words with several meanings (senses.txt), each with words that point to it.
+local senses
+local function loadSenses()
+    senses = {}
+    for line in (read(home.."/senses.txt") or ""):gmatch("[^\n]+") do
+        local word, kind, vi, en, clues = line:match("^([%a']+) (%a) | (.-) | (.-) | (.*)$")
+        if word then
+            local s = {class = kind, kind = names[kind], vi = vi, en = en, near = {}, before = {}, after = {}}
+            for c in clues:gmatch("%S+") do
+                local w = c:gsub('"', "")
+                -- Small words count on their own side only: "like to", but not "to like".
+                if c == w then s.near[w] = true
+                else
+                    if c:sub(1, 1) == '"' or not common[w] then s.before[w] = true end
+                    if c:sub(-1) == '"' or not common[w] then s.after[w] = true end
+                end
+            end
+            senses[word] = senses[word] or {}
+            table.insert(senses[word], s)
+        end
+    end
+end
+-- The meanings of a word, the one that fits the sentence best first.
+function M.senses(word, t, at, want, sure)
+    if not senses then loadSenses() end
+    local list = senses[word]
+    if not list then return end
+    local best, top = 1, 0
+    for i, s in ipairs(list) do
+        local score = sure and s.class == want and 3 or 0
+        if at then
+            local b, a = t[at - 1], t[at + 1]
+            if b and not t[at].apart and (s.before[b.low] or s.before[root(b.low)]) then score = score + 3 end
+            if a and not a.apart and (s.after[a.low] or s.after[root(a.low)]) then score = score + 3 end
+            for k = math.max(1, at - 8), math.min(#t, at + 8) do
+                if k ~= at and (s.near[t[k].low] or s.near[root(t[k].low)]) then score = score + (math.abs(k - at) <= 4 and 2 or 1) end
+            end
+        end
+        if score > top then best, top = i, score end
+    end
+    local out = {list[best]}
+    for i = 1, #list - 1 do out[#out + 1] = list[(best + i - 1) % #list + 1] end
+    return out
+end
+
 -- Is this a word we can explain? Names of people and places are not.
 function M.known(word)
     for _, v in ipairs(M.forms(word)) do if M.find(v)[1] then return true end end
@@ -246,17 +381,20 @@ end
 -- One entry per word. InkLeaf's dictionary comes first; the installed ones add the origin
 -- and whatever is missing. The sentences, with the word between \1 and \2, help to pick
 -- between noun and verb.
-function M.describe(words, sentences)
+function M.describe(words, sentences, quick)
     local tries, wants, out, class = {}, {}, {}, {}
     for i, w in ipairs(words) do
-        local text = sentences and sentences[i] or ""
-        local before, after = text:match("([%a']+) \1"), text:match("\2 ([%a']+)")
-        local want = M.class and M.class(w:lower(), before and before:lower(), after and after:lower())
+        local t, from, to = M.tokens(sentences and sentences[i] or "")
+        local before = from and from > 1 and not t[from].apart and t[from - 1].low
+        local after = from and t[to + 1] and not t[to + 1].apart and t[to + 1].low
+        local want = M.class and M.class(w:lower(), before, after)
         local e = {ipa = "", kind = "", vi = "", en = "", origin = "", level = "", form = w}
         for _, v in ipairs(M.forms(w)) do
-            tries[#tries + 1] = v
-            wants[#tries] = want
             local list = not e.list and M.find(v) or {}
+            if not w:find(" ", 1, true) or not e.list and not list[1] then  -- a phrase has no origin to look for
+                tries[#tries + 1] = v
+                wants[#tries] = want
+            end
             if list[1] then
                 local best = list[1]
                 for k = #list, 1, -1 do if list[k].class == want then best = list[k] end end
@@ -264,9 +402,23 @@ function M.describe(words, sentences)
                 class[w] = {want = best.class, other = list}
             end
         end
+        -- "left" and "saw" have their own meanings; otherwise those of the dictionary form.
+        local low, sure = w:lower(), nil
+        local key = M.senses(low) and low or M.senses(e.form) and e.form
+        if key then
+            if M.class then want, sure = M.class(low, before, after, key == low) end
+            local list = M.senses(key, t, from, want, sure)
+            if key ~= e.form then
+                local f = M.find(key)[1]
+                if f then e.ipa, e.level, e.form = f.ipa, f.level, key end
+            end
+            e.senses, e.list = {}, {}
+            for k, s in ipairs(list) do e.senses[k], e.list[k] = {kind = s.kind, vi = s.vi, en = s.en}, s.en end
+            e.kind, e.vi, e.en = list[1].kind, list[1].vi, list[1].en
+        end
         out[w] = e
     end
-    local found, more = M.lookup(tries, wants), {}
+    local found, more = quick and {} or M.lookup(tries, wants), {}  -- quick: only our own dictionary
     for _, w in ipairs(words) do
         local e = out[w]
         local ours = e.list ~= nil
@@ -296,7 +448,7 @@ function M.describe(words, sentences)
     return out
 end
 local function meanings(list)
-    local path, json = home.."/cache/meanings.json", require("json")
+    local path, json = home.."/cache/meanings11.json", require("json")
     local ok, known = pcall(json.decode, read(path) or "")
     if not ok or type(known) ~= "table" then known = {} end
     local missing, sentences = {}, {}
@@ -308,10 +460,39 @@ local function meanings(list)
     end
     if #missing == 0 then return known end
     for w, e in pairs(M.describe(missing, sentences)) do known[w] = e end
-    os.remove(home.."/cache/words.json")  -- before version 0.10
+    os.remove(home.."/cache/meanings.json")  -- before version 0.11
     local good, data = pcall(json.encode, known)
     if good then pcall(write, path, data) end
     return known
+end
+
+-- A meaning chosen by hand: word and meaning per line, the last one counts. The native
+-- screen adds lines too.
+local function choices()
+    local out = {}
+    for word, vi in (read(home.."/choices.tsv") or ""):gmatch("([^\t\n]+)\t([^\t\n]+)\n") do out[word] = vi end
+    return out
+end
+function M.choose(word, vi)
+    local f = io.open(home.."/choices.tsv", "ab")
+    if not f then return end
+    f:write(word, "\t", vi, "\n")
+    f:close()
+end
+function M.use(c, vi)
+    for _, s in ipairs(c.senses or {}) do
+        if s.vi == vi then c.vi, c.en, c.kind = s.vi, s.en, s.kind; return true end
+    end
+end
+-- The next meanings after the one in use, at most three.
+function M.others(c, most)
+    local list, at, out, seen = c.senses or {}, 0, {}, {[c.vi] = true}
+    for i, s in ipairs(list) do if s.vi == c.vi then at = i end end
+    for i = 1, #list do
+        local s = list[(at + i - 1) % #list + 1]
+        if #out < (most or 3) and not seen[s.vi] then seen[s.vi] = true; out[#out + 1] = s end  -- noun and adjective can share one
+    end
+    return out
 end
 
 local function open() return require("lua-ljsqlite3/init").open(database) end
@@ -362,16 +543,24 @@ function M.refresh()
         M.cards = {}
         for i = 1, tonumber(n) or 0 do
             M.cards[i] = {word = r[1][i], due = tonumber(r[2][i]), streak = tonumber(r[3][i]), reviews = tonumber(r[4][i]),
-                last = tonumber(r[5][i]), book = clean(r[6][i]), sentence = M.sentence(r[8][i], r[7][i], r[9][i])}
+                last = tonumber(r[5][i]), book = clean(r[6][i]), sentence = M.widen(M.sentence(r[8][i], r[7][i], r[9][i]), r[1][i])}
         end
     end)
     db:close()
     assert(ok, err)
-    local known, lines = meanings(M.cards), {}
+    local known, chosen, lines = meanings(M.cards), choices(), {}
     for _, c in ipairs(M.cards) do
         local e = known[c.word]
-        c.ipa, c.kind, c.vi, c.en, c.origin = clean(e.ipa), clean(e.kind..(e.kind ~= "" and (e.level or "") ~= "" and "    " or "")..(e.level or "")), clean(e.vi), clean(e.en), clean(e.origin)
-        lines[#lines + 1] = table.concat({clean(c.word), c.due, c.streak, c.reviews, c.last, c.book, c.ipa, c.kind, c.vi, c.en, c.sentence, c.origin}, "\t")
+        local function kind(k) return clean(k..(k ~= "" and (e.level or "") ~= "" and "    " or "")..(e.level or "")) end
+        c.ipa, c.kind, c.vi, c.en, c.origin = clean(e.ipa), kind(e.kind), clean(e.vi), clean(e.en), clean(e.origin)
+        c.senses = {}
+        local all = {}
+        for i, s in ipairs(e.senses or {}) do
+            c.senses[i] = {kind = kind(s.kind), vi = s.vi, en = s.en}
+            all[i] = c.senses[i].kind.."|"..s.vi.."|"..s.en
+        end
+        if chosen[c.word] then M.use(c, chosen[c.word]) end
+        lines[#lines + 1] = table.concat({clean(c.word), c.due, c.streak, c.reviews, c.last, c.book, c.ipa, c.kind, c.vi, c.en, c.sentence, c.origin, table.concat(all, "|")}, "\t")
     end
     write(cardsFile, table.concat(lines, "\n").."\n")
 end
@@ -421,6 +610,45 @@ local function has(db, word)
     local row = find:bind(word):step()
     find:close()
     return row ~= nil
+end
+-- Saved words: word -> times remembered in a row.
+function M.words()
+    local out = {}
+    change(function(db)
+        local r, n = db:exec("SELECT word, streak_count FROM vocabulary")
+        for i = 1, tonumber(n) or 0 do out[r[1][i]] = tonumber(r[2][i]) end
+        return true
+    end)
+    return out
+end
+function M.savedFrom(title)
+    return change(function(db)
+        local find = db:prepare("SELECT count(*) FROM vocabulary JOIN title ON title_id=title.id WHERE name=?")
+        local row = find:bind(title):step()
+        local n = row and tonumber(row[1]) or 0
+        find:close()
+        return n
+    end) or 0
+end
+-- Save words chosen from a chapter: {word=, sentence= with the word between \1 and \2}.
+function M.add(list, title)
+    return change(function(db)
+        local now = os.time()
+        db:exec("BEGIN")
+        local name = db:prepare("INSERT OR IGNORE INTO title(name) VALUES(?)")
+        name:bind(title):step()
+        name:close()
+        local put = db:prepare([[INSERT OR IGNORE INTO vocabulary(word,title_id,create_time,due_time,prev_context,next_context,highlight)
+            VALUES(?,(SELECT id FROM title WHERE name=?),?,?,?,?,?)]])
+        for _, e in ipairs(list) do
+            local before, form, after = e.sentence:match("^([^\1]*)\1([^\2]*)\2(.*)$")
+            -- The full stop in front says that the sentence starts here.
+            put:reset():bind(e.word, title, now, now + M.interval(0), before and ". "..before or "", after or "", form or e.word):step()
+        end
+        put:close()
+        db:exec("COMMIT")
+        return true
+    end)
 end
 function M.has(word) return change(function(db) return has(db, word) end) end
 function M.remove(word)
@@ -473,7 +701,7 @@ end
 function M.list(kind, now)
     local out = {}
     for _, c in ipairs(M.cards) do
-        if kind == 0 and c.due <= now or kind == 1 and c.streak < LEARNED or kind == 2 and c.streak >= LEARNED then out[#out + 1] = c end
+        if kind == 0 and c.due <= now or kind == 1 and c.streak < LEARNED or kind == 2 and c.streak >= LEARNED or kind == 3 and c.word:find(" ", 1, true) then out[#out + 1] = c end
     end
     table.sort(out, function(a, b)
         if kind == 0 and a.due ~= b.due then return a.due < b.due end
@@ -481,11 +709,12 @@ function M.list(kind, now)
     end)
     return out
 end
-function M.start(now)
-    local due = M.list(0, now)
+function M.start(now, cards)
+    local due = cards or M.list(0, now)
     local s = {queue = {}, done = 0, missed = {}, misses = 0, mark = os.time()}
-    for i = 1, math.min(SESSION, #due) do s.queue[i] = due[i] end
-    s.total = #s.queue
+    for i = 1, math.min(cards and #cards or SESSION, #due) do s.queue[i] = due[i] end
+    s.total, s.early = #s.queue, {}
+    for _, c in ipairs(s.queue) do s.early[c] = c.due > now or nil end
     return s
 end
 function M.review(card, kind)
@@ -499,7 +728,9 @@ function M.review(card, kind)
 end
 function M.answer(s, kind)
     local card = table.remove(s.queue, 1)
-    M.review(card, kind)
+    -- Practised before it is due: a right answer does not move it further away.
+    if kind == "forgot" then s.early[card] = nil end
+    if not s.early[card] then M.review(card, kind) end
     local now = os.time()
     local seconds = math.max(0, math.min(60, now - s.mark))  -- long pauses are not study time
     s.mark = now
@@ -516,15 +747,15 @@ function M.setPractice(n) pcall(write, home.."/practice", n.."\n") end
 function M.form(card) return card.sentence:match("\1([^\2]*)\2") or card.word end
 function M.types(card, practice)
     return practice ~= 1 and (practice == 2 or card.streak >= TYPED) and card.vi..card.en ~= "" and #M.form(card) < 20
-        and M.form(card):find("^%a+$") ~= nil
+        and M.form(card):find("^%a[%a ]*$") ~= nil and select(2, card.sentence:gsub("\1", "")) < 2
 end
 function M.right(card, text)
-    text = text:lower()
+    text = text:lower():gsub("^ +", ""):gsub(" +$", ""):gsub(" +", " ")
     return text == M.form(card):lower() or text == card.word:lower()
 end
 -- Hide the answer where a definition uses it.
 function M.mask(text, card)
-    local function stem(w) w = w:lower(); return #w > 3 and w:sub(1, -2) or w end
+    local function stem(w) w = w:lower():match("^[^ ]*"); return #w > 3 and w:sub(1, -2) or w end
     local a, b = stem(card.word), stem(M.form(card))
     return (text:gsub("%a+", function(w)
         local low = w:lower()
@@ -535,6 +766,9 @@ function M.gap(card, text, result)
     local shown = result ~= 0 and M.form(card) or text == "" and "______" or text.."_"
     if not card.sentence:find("\1", 1, true) then return "\1"..shown.."\2" end
     return (card.sentence:gsub("\1[^\2]*\2", function() return "\1"..shown.."\2" end))
+end
+function M.again(card, s)
+    return M.span(s.early[card] and math.max(60, card.due - os.time()) or M.interval(card.streak + 1))
 end
 function M.span(seconds)
     if seconds < 3600 then return math.max(1, math.ceil(seconds/60)).." min"

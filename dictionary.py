@@ -10,7 +10,7 @@ from pathlib import Path
 here = Path(__file__).resolve().parent
 kinds = {"noun": "n", "verb": "v", "adj": "a", "adv": "r", "prep": "p", "conj": "c", "pron": "o", "intj": "i", "det": "d", "article": "d",
          "num": "m", "phrase": "h", "prep_phrase": "h", "proverb": "h", "contraction": "h", "particle": "t"}
-order = "vnarpcodimth"  # only for words whose usual part of speech is unknown
+order = "vnarpcodimthsk"  # only for words whose usual part of speech is unknown
 levels = {}
 for line in (here / "package/inkleaf/levels.tsv").read_text().splitlines():
     if line[0] != "#": levels[line.split("\t")[0]] = line.split("\t")[1:3]
@@ -29,12 +29,23 @@ def own(name):
     return out
 
 
+def phrases():
+    """Our own phrases: s may have words in between ("put the lamp out"), k may not."""
+    for line in (here / "phrases.txt").read_text().splitlines():
+        if line[0] == "#": continue
+        name, level, vi, en = [x.strip() for x in line.split("|")]
+        yield name.rstrip("*"), "s" if name[-1] == "*" else "k", {"B1": "1", "B2": "2", "C1": "3"}.get(level, "0"), vi, en
+
+
+unfit = re.compile(r"\b(sex\w*|homosexual|intercourse|genital\w*|masturbat\w*|prostitut\w*|penis|vagina\w*|testicles?|breasts|buttocks|orgasm\w*|erotic|slang)\b", re.I)
+
+
 def tidy(s):
     s = re.sub(r"\s+", " ", s.replace("\t", " ").replace("|", "/")).strip()
     return re.sub(r"\s+([.,;:])", r"\1", s)
 
 
-def english(senses, keep=4):
+def english(senses, phrase=False, keep=4):
     out = []
     for s in senses:
         tags = set(s.get("tags") or []) | {t.lower() for t in s.get("raw_tags") or []}
@@ -46,7 +57,8 @@ def english(senses, keep=4):
         if len(text) > 170: text = text[:170].rsplit(" ", 1)[0].rstrip(",;:") + "…"
         elif text[-1] not in ".!?…": text += "."
         if text not in out: out.append(text)
-    return out[:keep]
+    clean = [t for t in out if not unfit.search(t)]
+    return (clean or ([] if phrase else out))[:keep]
 
 
 def merge(parts, limit=3):
@@ -82,7 +94,7 @@ def sound(r):
 for r in map(json.loads, gzip.open(sys.argv[1], "rt")):  # Simple English Wiktionary
     w, k = name(r), kinds.get(r.get("pos"), "n" if r.get("pos") == "name" else None)
     if not w or not k: continue
-    found = english(r.get("senses") or [])
+    found = english(r.get("senses") or [], " " in w)
     if not found: continue
     e = words[w].setdefault(k, Entry())
     e["en"] += found
@@ -100,7 +112,7 @@ for r in map(json.loads, gzip.open(sys.argv[2], "rt")):  # English Wiktionary
     e = words[w].setdefault(k, Entry())
     lists = list(groups.values())
     e["vi"] += lists[0][:2] + [l[0] for l in lists[1:]] + lists[0][2:]
-    e["old"] += english(r.get("senses") or [])
+    e["old"] += english(r.get("senses") or [], " " in w)
     e["ipa"] = e["ipa"] or sound(r)
 for file in ("glosses.txt", "meanings.txt"):  # the second one wins
     for w, parts in own(file).items():
@@ -108,6 +120,9 @@ for file in ("glosses.txt", "meanings.txt"):  # the second one wins
             if k == "-": k = next(iter(words[w]), "h") if w in words else "h"
             e = words[w].setdefault(k, Entry())
             e["own"] = v
+for w, kind, level, vi, en in phrases():
+    words[w] = {kind: {"ipa": "", "vi": [], "en": [en], "old": [], "own": vi}}
+    levels[w] = [level, kind]
 lines, stats = [], collections.Counter()
 for w, parts in words.items():
     level, kind = levels.get(w, ["", ""])
@@ -116,7 +131,7 @@ for w, parts in words.items():
         return (k != kind, not parts[k]["vi"] and not parts[k].get("own") and not parts[k]["en"], -len(parts[k]["en"]) if not kind else 0, order.index(k))
     for k in sorted(parts, key=place):
         e = parts[k]
-        vi = merge([x for x in re.split(r",\s*(?![^()]*\))", e.get("own", "")) if x] + e["vi"])
+        vi = e["own"] if k in "sk" else merge([x for x in re.split(r",\s*(?![^()]*\))", e.get("own", "")) if x] + e["vi"])
         en = [x for x in dict.fromkeys(e["en"] or e["old"])][:4]
         if not vi and not en: continue
         stats["lines"] += 1; stats["vi"] += bool(vi); stats["en"] += bool(en); stats["both"] += bool(vi and en)
@@ -129,5 +144,5 @@ have = collections.defaultdict(lambda: [0, 0])
 for l in lines:
     f = l[2].split("\t"); have[f[0]][0] |= bool(f[4]); have[f[0]][1] |= bool(f[5])
 for L in "01234":
-    ws = [w for w in levels if levels[w][0] == L]
+    ws = [w for w in levels if levels[w][0] == L and " " not in w]
     print("level", L, len(ws), "no Vietnamese", sum(not have[w][0] for w in ws), "no English", sum(not have[w][1] for w in ws))
