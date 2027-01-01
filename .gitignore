@@ -6,3 +6,6 @@
 !/package/inkleaf/index
 !/package/inkleaf/start.sh
 !/package/inkleaf/patches/
+!/package/inkleaf/shelf.so
+!/package/inkleaf/shelf.h
+/build/

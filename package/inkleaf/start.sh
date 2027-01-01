@@ -8,7 +8,11 @@ if [ -f /mnt/us/koreader/ota/koreader.updated.tar ] || [ -f /mnt/us/koreader/ota
     exit 1
 fi
 if ./index /mnt/us/documents >catalog.new; then
-    mv catalog.new catalog
+    if [ -f catalog ] && cmp -s catalog catalog.new; then
+        rm catalog.new
+    else
+        mv catalog.new catalog
+    fi
 else
     echo 'Index failed; keeping any previous catalog.' >&2
 fi

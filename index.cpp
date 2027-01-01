@@ -11,6 +11,8 @@ static bool scan(const char *root, unsigned depth) {
     while (auto item = readdir(dir)) {
         const char *name = item->d_name;
         if (*name == '.' || !strcasecmp(name, "dictionaries")) continue;
+        if (!strncmp(name,"Indexer_Dump_",13) ||
+            (strstr(name,"_crash_") && (!strncmp(name,"pillowd_",8) || !strncmp(name,"KPPMainAppV2_",13)))) continue;
         const char *ext = strrchr(name, '.');
         if (ext && (!strcasecmp(ext, ".sdr") || !strcasecmp(ext, ".sbd"))) continue;
         char path[4096];
