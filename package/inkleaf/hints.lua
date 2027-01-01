@@ -193,6 +193,16 @@ function M.choose(e, verbForm, before, after)
     end
     return e.main
 end
+-- The same choice as n, v, a or r, for the dictionary pop-up. Unknown words give nothing.
+function M.class(word, before, after)
+    local list = M.load()
+    local root, verbForm = M.base(word, list)
+    local e = root and list[root]
+    if verbForm then return "v" end
+    if before and beforeVerb[before] then return "v" end
+    if before and beforeNoun[before] then return after and not small[after] and e and (e.kind == "a" or e.a) and "a" or "n" end
+    return e and e.kind ~= "-" and e.kind or nil
+end
 -- words: list of {text=, start=is it at a sentence start}. Returns {index, hint} pairs.
 function M.select(words, level, cards)
     local list, out, done, foreign = M.load(), {}, {}, 0
@@ -268,6 +278,13 @@ function Reader:english()
     return self.isEnglish
 end
 function Reader:active() return M.level() > 0 and self:english() end
+-- The switch under the page only hides them. The line spacing stays, so it is instant.
+function Reader:visible() return self:active() and S:readSetting("inkleaf_hints_hidden") ~= true end
+function Reader:toggle()
+    S:saveSetting("inkleaf_hints_hidden", self:visible())
+    if M.level() == 0 then return self:setLevel(2) end
+    self:refresh()
+end
 -- Make room above the lines. The book's own setting is kept and comes back with hints off.
 function Reader:space()
     local doc, config = self.ui.document, self.ui.document.configurable
@@ -354,7 +371,7 @@ function Reader:layout(page, width)
 end
 M.SIZE, M.TOP = .30, .08
 function Reader:paintTo(bb, x, y)
-    if self.broken or not self:active() or self.ui.view.view_mode ~= "page" then return end
+    if self.broken or not self:visible() or self.ui.view.view_mode ~= "page" then return end
     local ok, err = pcall(function()
         local page = self.ui.document:getCurrentPage()
         self:layout(page, bb:getWidth())
@@ -388,6 +405,7 @@ function Reader:refresh()
 end
 function Reader:setLevel(level)
     S:saveSetting("inkleaf_hints", level)
+    S:saveSetting("inkleaf_hints_hidden", false)
     self:prepare()
     if self:space() then self.ui:handleEvent(require("ui/event"):new("UpdatePos")) end
     self:refresh()

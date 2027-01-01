@@ -74,35 +74,42 @@ with tempfile.TemporaryDirectory() as root:
     assert one != two != three
     assert run(root, library, *["swipe-left"] * 9)[0] == three, "stops at the last page"
     assert run(root, library, "swipe-left", "swipe-right")[0] == one
-    assert run(root, library, "850,120", *keys("tieng viet"), "400,200")[1] == ["open", books[2]], "search without accents"
-    assert run(root, library, "850,120", *keys("dune eng"), "400,200")[1] == ["open", books[1]], "title and shelf"
-    assert run(root, library, "600,120", "400,200")[1] == ["open", books[3]], "by title"
-    assert run(root, library, "200,120", "400,250", "400,200")[1] == ["open", books[1]], "English shelf"
-    assert run(root, library, "swipe-left", "600,120", "600,120")[0] == one, "sorting returns to page 1"
-    for odd in (library, ), (library, "850,120", "800,930", "800,850"), (library, "200,120", "swipe-left"): run(root, *odd)
+    assert run(root, library, "890,40", *keys("tieng viet"), "400,200")[1] == ["open", books[2]], "search without accents"
+    assert run(root, library, "890,40", *keys("dune eng"), "400,200")[1] == ["open", books[1]], "title and shelf"
+    assert run(root, library, "200,175", "400,250")[1] == ["open", books[3]], "by title"
+    assert run(root, library, "750,175", "400,250", "400,250")[1] == ["open", books[1]], "English shelf"
+    chip = (library, "600,115")  # All, Other, English
+    assert run(root, *chip, "400,250")[1] == ["open", books[1]], "shelf chip"
+    assert run(root, *chip, "750,175", "500,270")[1] == ["open", books[1]], "continue on the shelf screen"
+    assert run(root, *chip, "750,175", "890,40")[0] == run(root, *chip)[0], "back from the shelf screen"
+    assert run(root, library, "swipe-left", "200,175", "200,175")[0] == one, "sorting returns to page 1"
+    for odd in (library, ), (library, "890,40", "800,930", "800,850"), (library, "750,175", "swipe-left"), (library, "400,115", "750,175", "swipe-left", "swipe-left"): run(root, *odd)
 
-    px, action = run(root, "620,950", "500,740")
-    assert action is None and ink(px, 710, 125, 960, 690) > .005
-    today = px
-    Path(root, "home.state").write_text("\n".join(state).replace(str(date.today()), "2020-01-01"))
-    assert run(root, "620,950", "500,740")[0] != today, "yesterday's reading is not shown as today"
+    stats = ("620,950", "500,515")
+    px, action = run(root, *stats)
+    assert action is None and ink(px, 710, 105, 960, 530) > .005
+    Path(root, "study.tsv").write_text(f"{date.today()}\t300\t7\n2020-01-01\t900\t9\nbad\n")
+    assert run(root, *stats)[0] != px, "review time and lookups are counted"
+    Path(root, "study.tsv").unlink()
 
     # Daily goal: two days that met 20 minutes, then a higher goal.
     from datetime import timedelta
     day = lambda n: (date.today() - timedelta(n)).isoformat()
     Path(root, "home.state").write_text("\n".join(state + [f"read\t{books[3]}\t100\t5000\t1", f"day\t{day(0)}\t25", f"day\t{day(1)}\t21", "day\tbad"]) + "\n")
-    assert run(root, library, "400,200")[1] == ["open", books[3]], "last opened first"
-    goal = ("620,950", "500,650")
+    assert run(root, library, "400,250")[1] == ["open", books[3]], "last opened first"
+    goal = ("620,950", "500,790")
     px, _ = run(root, *goal)
-    box = lambda px, i: ink(px, 50 + i * 132, 530, 70 + i * 132, 610) > .9
-    assert [box(px, i) for i in range(7)] == [False] * 5 + [True] * 2
+    today = date.today().weekday()  # the week starts on Monday
+    box = lambda px, i: ink(px, 50 + i * 132, 515, 65 + i * 132, 585) > .9
+    assert [box(px, i) for i in range(7)] == [i in (today, today - 1) for i in range(7)]
+    assert run(root, "800,500")[0] == px, "goal opens from Home"
     px, _ = run(root, *goal, "600,350")
-    assert Path(root, "goal").read_text() == "30\n" and not box(px, 6)
+    assert Path(root, "goal").read_text() == "30\n" and not box(px, today)
     assert run(root, *goal)[0] == px, "goal is remembered"
 
     # Learning: an empty tab, then a full review.
     learn = "620,950"
-    assert run(root, learn, "500,320")[1] is None
+    assert run(root, learn, "500,260")[1] is None
     past = 1000
     cards = [f"word{i}\t{past + i}\t0\t0\t{past}\tDune\t/x/\tdanh từ\tnghĩa {i}\tmeaning {i}\tThe \x01word{i}\x02 is here." for i in range(12)]
     Path(root, "cards.tsv").write_text("\n".join(cards) + "\n")
@@ -115,21 +122,27 @@ with tempfile.TemporaryDirectory() as root:
     run(root, "500,500", "500,900", "200,900")
     assert reviews.read_text().startswith("word0\tforgot\t")
     reviews.unlink()
-    _, action = run(root, learn, "500,320", *["500,900", "800,900"] * 10, "500,900")
+    _, action = run(root, learn, "500,260", *["500,900", "800,900"] * 10, "300,900")
     log = [line.split("\t")[:2] for line in reviews.read_text().splitlines()]
     assert log == [[f"word{i}", "got"] for i in range(10)] and action is None, log
     run(root, "500,500", *["500,900", "800,900"] * 2)  # answers survive a restart: two words left
     assert len(reviews.read_text().splitlines()) == 12
-    assert run(root, learn, "500,320")[0] == run(root, learn)[0], "nothing left to review"
-    run(root, learn, "500,450", "500,220", "500,920")  # My words > first word > I know this word
+    assert run(root, learn, "500,260")[0] == run(root, learn)[0], "nothing left to review"
+    run(root, learn, "500,360", "500,220", "750,920")  # My words > first word > I know this word
     assert reviews.read_text().splitlines()[-1].startswith("word0\tknow\t")
-    words = run(root, learn, "500,450")[0]
-    assert run(root, learn, "500,450", "swipe-left")[0] != words
-    assert run(root, learn, "500,740")[0] not in (words, run(root, learn)[0]), "stats open from Learn"
+    words = run(root, learn, "500,360")[0]
+    assert run(root, learn, "500,360", "swipe-left")[0] != words
+    assert run(root, learn, "500,515")[0] not in (words, run(root, learn)[0]), "stats open from Learn"
+    size = len(reviews.read_text())
+    once, _ = run(root, learn, "500,360", "500,220", "200,920")
+    assert len(reviews.read_text()) == size, "removing asks first"
+    run(root, learn, "500,360", "500,220", "200,920", "200,920")
+    assert "\tremove\t" in reviews.read_text().splitlines()[-1]
+    assert run(root, learn, "500,360")[0] != words, "removed word is gone"
     for line in ("\t\t", "a\tb", "word1\tgot\tx"):  # damaged files are ignored
         with reviews.open("a") as f: f.write(line + "\n")
     with Path(root, "cards.tsv").open("a") as f: f.write("broken\n\n")
-    run(root, learn, "500,450")
+    run(root, learn, "500,360")
     assert run(root, "870,950")[1] == ["settings", ""]
     assert run(root, "890,40")[1] == ["exit", ""]
     # Titles and search keys must equal library.lua, including odd names.

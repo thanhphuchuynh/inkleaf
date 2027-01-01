@@ -3,7 +3,7 @@
 -- reviews.tsv, which both screens append to. Intervals match KOReader's.
 local M = {cards = {}}
 local home = os.getenv("KO_HOME")
-local cardsFile, reviewsFile = home.."/cards.tsv", home.."/reviews.tsv"
+local cardsFile, reviewsFile, studyFile = home.."/cards.tsv", home.."/reviews.tsv", home.."/study.tsv"
 local database = home.."/settings/vocabulary_builder.sqlite3"
 local LEARNED, KNOWN, SESSION = 6, 8, 10
 M.LEARNED = LEARNED
@@ -48,53 +48,84 @@ function M.apply(card, kind, time)
     card.due, card.last = time + M.interval(card.streak), time
 end
 
--- "@word /ipa/", "* part of speech", "- meaning"; later "@" blocks are jargon.
-function M.parseVietnamese(text)
-    local ipa, kinds, groups, heads = "", {}, {}, 0
+-- n, v, a or r (adverb) from a Vietnamese or English part of speech.
+local function class(kind)
+    return kind:find("phó từ", 1, true) and "r" or kind:find("động từ", 1, true) and "v" or kind:find("danh từ", 1, true) and "n"
+        or kind:find("tính từ", 1, true) and "a" or kind:find("^adv") and "r" or kind:find("^v") and "v" or kind:find("^n") and "n" or kind:find("^ad?j?%.") and "a" or nil
+end
+-- "@word /ipa/", "* part of speech", "- meaning", "! idiom"; later "@" blocks are jargon.
+-- The part of speech in `want` comes first. Also returns the class of the first meaning.
+function M.parseVietnamese(text, want)
+    local ipa, groups, heads, idiom = "", {}, 0, false
     for line in (text or ""):gmatch("[^\n]+") do
         local mark = line:sub(1, 1)
         if mark == "@" then
             heads = heads + 1
             if heads > 1 then break end
             ipa = line:match("(/.+/)") or ""
+        elseif mark == "!" then idiom = true
         elseif mark == "*" then
             local kind = trim((line:sub(2):gsub("%b()", "")))
-            kinds[#kinds + 1], groups[#groups + 1] = kind:match("^.-từ") or kind, {}
-        elseif mark == "-" then
-            if #groups == 0 then kinds[1], groups[1] = "", {} end
+            kind, idiom = kind:match("^.-từ") or kind, false
+            groups[#groups + 1] = {kind = kind, class = class(kind), place = #groups}
+        elseif mark == "-" and not idiom then
+            if #groups == 0 then groups[1] = {kind = "", place = 0} end
             local g = groups[#groups]
             local value = trim(line:sub(2):gsub("%b()", ""):gsub("%b<>", ""):gsub("%s+", " "):gsub(" ,", ","))
             local first, second = value:match("^([^;]+);%s*([^;]+)")
             if first then value = trim(first)..", "..trim(second) end
-            if value ~= "" and #g < (#groups == 1 and 2 or 1) then g[#g + 1] = value end
+            if value ~= "" and not value:find("/$") and #g < 2 then g[#g + 1] = value end
         end
     end
+    for i = #groups, 1, -1 do if #groups[i] == 0 then table.remove(groups, i) end end
+    table.sort(groups, function(a, b)
+        local x, y = want and a.class == want, want and b.class == want
+        if x ~= y then return x end
+        return a.place < b.place
+    end)
     local meanings, names = {}, {}
-    for i, g in ipairs(groups) do
-        if #g > 0 and #meanings < 2 then
-            meanings[#meanings + 1] = table.concat(g, "; ")
-            if kinds[i] ~= "" then names[#names + 1] = kinds[i] end
-        end
+    for i = 1, math.min(2, #groups) do
+        local g = groups[i]
+        meanings[i] = i == 1 and table.concat(g, "; ") or g[1]
+        if g.kind ~= "" and g.kind ~= names[#names] then names[#names + 1] = g.kind end
     end
-    return ipa, table.concat(names, " / "), clip(table.concat(meanings, " / "), 190)
+    return ipa, table.concat(names, " / "), clip(table.concat(meanings, " / "), 190), groups[1] and groups[1].class
 end
--- First usable sense of an English HTML entry.
-function M.parseEnglish(html, word)
+-- First usable sense of an English HTML entry, if possible with the same part of speech.
+function M.parseEnglish(html, word, want)
+    local kind, other
     for p in (html or ""):gsub("\n", " "):gmatch("<p>(.-)</p>") do
+        local head = p:match('^<b style="color: #00b">.-<i style="color: #a00">(.-)</i>')
+        if head then kind = class(head) end
         if not p:find("Obs.", 1, true) and not p:find('^%s*<i style="color: #33f">') then
             p = p:gsub('<b style="color: #00b">.-</b>', ""):gsub('<i style="color: #a00">.-</i>', "")
                 :gsub("<small>.-</small>", ""):gsub("<i>%(.-%)</i>", ""):gsub("<b>%d+%.</b>", "")
                 :gsub("<[^>]*>", ""):gsub("%b[]", ""):gsub("&amp;", "&"):gsub("&[lg]t;", ""):gsub("&%w+;", " ")
                 :gsub("%s+", " "):gsub("^[%s,.;:&]+", ""):gsub("^pl%. .-%s%.%s*", ""):gsub("^%b()%s*", ""):gsub("%s*“.-”%s*$", "")
             p = trim(p:gsub("[;,:] as,.*$", ""):gsub("%s%-%-.*$", ""))
-            if #p > 11 and not p:find("^See ") and not p:find("^Same as") and not p:find("^from ") and not p:lower():find("^%a+ "..(word or "%z"):lower():gsub("%p", "%%%0")) then return clip(p, 150) end
+            if #p > 11 and not p:find("^See ") and not p:find("^Same as") and not p:find("^from ") and not p:lower():find("^%a+ "..(word or "%z"):lower():gsub("%p", "%%%0")) then
+                if not want or not kind or kind == want then return clip(p, 150), true end
+                other = other or clip(p, 150)
+            end
         end
     end
-    return ""
+    return other or "", false
+end
+-- The first sentences of an etymology entry.
+function M.parseOrigin(html)
+    local text = (html or ""):gsub("<dt>.-</dt>", ""):gsub("<[^>]*>", ""):gsub("&amp;", "&"):gsub("&[lg]t;", ""):gsub("&%w+;", " "):gsub("%s+", " ")
+    text = text:gsub("Related:.*$", ""):gsub("^ ", ""):gsub(" $", "")
+    return clip(text, 210)
 end
 -- The sentence around a word; \1 and \2 mark the word itself.
 function M.sentence(before, word, after)
-    before, after = clean(before), clean(after)
+    before, after, word = clean(before), clean(after), clean(word):gsub("^ ", ""):gsub(" $", "")
+    -- A selection can carry punctuation: keep it, but outside the bold word.
+    local core, tail = word:match("^([^%s%.,;:!%?\"]+)([%.,;:!%?\"].*)$")
+    if core then
+        local ending = tail:match("^[^.!?]*[.!?]+")
+        word, after = core, ending and ending.." " or tail..(tail:find("“$") and "" or " ")..after
+    end
     if before == "" and after == " " or before..after == "" then return "" end
     local start = before:match("^.*[.!?][\"'”’)]*%s+(.-)$")
     local stop = after:match("^(.-[.!?][\"'”’)]*)%s") or after:match("^(.-[.!?][\"'”’)]*)$")
@@ -103,7 +134,7 @@ function M.sentence(before, word, after)
         if c ~= "" and not c:find("^[%s%p]") and not c:find("^[”’…—]") then c = " "..c end
         return a.."\1"..b.."\2"..c
     end
-    return glue(start or (before ~= "" and "… "..trim(before) or ""), clean(word), stop or (after ~= "" and after:gsub("%s+$", "").." …" or ""))
+    return glue(start or (before ~= "" and "… "..trim(before) or ""), word, stop or (after ~= "" and after:gsub("%s+$", "").." …" or ""))
 end
 
 local function base(word)
@@ -111,14 +142,14 @@ local function base(word)
     local function add(v) if #v > 1 and v ~= word then out[#out + 1] = v end end
     add(w)
     for _, rule in ipairs{{"ies$", "y"}, {"ied$", "y"}, {"es$", ""}, {"s$", ""}, {"ed$", ""}, {"ed$", "e"},
-        {"ing$", ""}, {"ing$", "e"}, {"er$", ""}, {"er$", "e"}, {"est$", ""}, {"ly$", ""}} do
+        {"ing$", ""}, {"ing$", "e"}, {"ly$", ""}} do
         local v, n = w:gsub(rule[1], rule[2])
         if n > 0 then add(v); if v:find("(%a)%1$") then add(v:sub(1, -2)) end end
     end
     return out
 end
 -- Exact lookups in KOReader's dictionaries: one process for any number of words.
-local function lookup(words)
+function M.lookup(words, wants)
     local found = {}
     if #words == 0 then return found end
     local function quote(s) return "'"..s:gsub("'", "'\\''").."'" end
@@ -131,33 +162,93 @@ local function lookup(words)
         i = i + 1
         local ok, results = pcall(json.decode, line)
         if ok and type(results) == "table" and words[i] then
-            local e = {ipa = "", kind = "", vi = "", en = ""}
+            local e = {ipa = "", kind = "", vi = "", en = "", origin = ""}
+            local want = wants and wants[i]
+            for _, r in ipairs(results) do
+                local text = tostring(r.definition or "")
+                if e.vi == "" and text:find("^%s*@") then
+                    local first
+                    e.ipa, e.kind, e.vi, first = M.parseVietnamese(text, want)
+                    want = first or want
+                end
+            end
+            local matched
             for _, r in ipairs(results) do
                 local text = tostring(r.definition or "")
                 if text:find("^%s*@") then
-                    if e.vi == "" then e.ipa, e.kind, e.vi = M.parseVietnamese(text) end
-                elseif tostring(r.dict):find("Dictionary of English", 1, true) and e.en == "" then e.en = M.parseEnglish(text, r.word) end
+                elseif tostring(r.dict):find("Etymology", 1, true) then if e.origin == "" then e.origin = M.parseOrigin(text) end
+                elseif tostring(r.dict):find("Dictionary of English", 1, true) and not matched then
+                    local en, same = M.parseEnglish(text, r.word, want)
+                    if en ~= "" and (same or e.en == "") then e.en, matched = en, same end
+                end
             end
-            if e.vi ~= "" or e.en ~= "" then found[words[i]] = e end
+            if e.vi ~= "" or e.en ~= "" or e.origin ~= "" then found[words[i]] = e end
         end
     end
     pipe:close()
     return found
 end
+-- Forms to try, best first. M.root (set with the hints) also knows irregular forms:
+-- "tried" is a form of "try" before it is an adjective.
+local function forms(word)
+    local out, seen = {}, {}
+    local function add(v) if v and not seen[v] then seen[v] = true; out[#out + 1] = v end end
+    local root, verb
+    if M.root then root, verb = M.root(word:lower()) end
+    if verb then add(root) end
+    add(word)
+    add(word:lower())
+    add(root)
+    if not root then for _, v in ipairs(base(word)) do add(v) end end
+    return out
+end
+-- One entry per word: each part comes from the first form that has it. The sentences,
+-- with the word between \1 and \2, help to pick between noun and verb.
+function M.describe(words, sentences)
+    local tries, wants, out = {}, {}, {}
+    for i, w in ipairs(words) do
+        local text = sentences and sentences[i] or ""
+        local before, after = text:match("([%a']+) \1"), text:match("\2 ([%a']+)")
+        local want = M.class and M.class(w:lower(), before and before:lower(), after and after:lower())
+        for _, v in ipairs(forms(w)) do tries[#tries + 1] = v; wants[#tries] = want end
+    end
+    local found, more = M.lookup(tries, wants), {}
+    for _, w in ipairs(words) do
+        local e = {ipa = "", kind = "", vi = "", en = "", origin = "", form = w}
+        for _, v in ipairs(forms(w)) do
+            local f = found[v]
+            if f and e.vi == "" and f.vi ~= "" then e.ipa, e.kind, e.vi, e.form = f.ipa, f.kind, f.vi, v end
+            if f and e.en == "" then e.en = f.en end
+            if f and e.origin == "" then e.origin = f.origin end
+        end
+        -- "see mustache": show that entry instead.
+        local other = #e.origin < 60 and e.origin:match("^see (%a+)")
+        if other then more[#more + 1] = other; e.see = #more end
+        out[w] = e
+    end
+    if #more > 0 then
+        found = M.lookup(more)
+        for _, e in pairs(out) do
+            local f = e.see and found[more[e.see]]
+            if f and f.origin ~= "" then e.origin = clip(more[e.see]..": "..f.origin, 210) end
+            e.see = nil
+        end
+    end
+    return out
+end
 local function meanings(list)
     local path, json = home.."/cache/words.json", require("json")
     local ok, known = pcall(json.decode, read(path) or "")
     if not ok or type(known) ~= "table" then known = {} end
-    local missing, tries, owner = {}, {}, {}
-    for _, c in ipairs(list) do if not known[c.word] then missing[#missing + 1] = c.word end end
-    if #missing == 0 then return known end
-    local found = lookup(missing)
-    for _, w in ipairs(missing) do
-        if not found[w] then for _, v in ipairs(base(w)) do tries[#tries + 1] = v; owner[#tries] = w end end
+    local missing, sentences = {}, {}
+    for _, c in ipairs(list) do
+        if not known[c.word] or not known[c.word].origin then
+            missing[#missing + 1] = c.word
+            sentences[#missing] = c.sentence
+        end
     end
-    local more = lookup(tries)
-    for i, v in ipairs(tries) do found[owner[i]] = found[owner[i]] or more[v] end
-    for _, w in ipairs(missing) do known[w] = found[w] or {ipa = "", kind = "", vi = "", en = ""} end
+    if #missing == 0 then return known end
+    for w, e in pairs(M.describe(missing, sentences)) do known[w] = e end
     local good, data = pcall(json.encode, known)
     if good then pcall(write, path, data) end
     return known
@@ -181,15 +272,20 @@ local function sync(db)
                 touched[word] = c
             end
         end
-        if c and tonumber(time) > c.before then M.apply(c, kind, tonumber(time)) end
+        if c and tonumber(time) > c.before then
+            if kind == "remove" then c.gone = true else c.gone = nil; M.apply(c, kind, tonumber(time)) end
+        end
     end
     get:close()
     db:exec("BEGIN")
     local set = db:prepare("UPDATE vocabulary SET streak_count=?, review_count=?, review_time=?, due_time=? WHERE word=?")
+    local drop = db:prepare("DELETE FROM vocabulary WHERE word=?")
     for word, c in pairs(touched) do
-        if c.due then set:reset():bind(c.streak, c.reviews, c.last, c.due, word):step() end
+        if c.gone then drop:reset():bind(word):step()
+        elseif c.due then set:reset():bind(c.streak, c.reviews, c.last, c.due, word):step() end
     end
     set:close()
+    drop:close()
     db:exec("COMMIT")
     os.remove(reviewsFile)
 end
@@ -214,8 +310,8 @@ function M.refresh()
     local known, lines = meanings(M.cards), {}
     for _, c in ipairs(M.cards) do
         local e = known[c.word]
-        c.ipa, c.kind, c.vi, c.en = clean(e.ipa), clean(e.kind), clean(e.vi), clean(e.en)
-        lines[#lines + 1] = table.concat({clean(c.word), c.due, c.streak, c.reviews, c.last, c.book, c.ipa, c.kind, c.vi, c.en, c.sentence}, "\t")
+        c.ipa, c.kind, c.vi, c.en, c.origin = clean(e.ipa), clean(e.kind), clean(e.vi), clean(e.en), clean(e.origin)
+        lines[#lines + 1] = table.concat({clean(c.word), c.due, c.streak, c.reviews, c.last, c.book, c.ipa, c.kind, c.vi, c.en, c.sentence, c.origin}, "\t")
     end
     write(cardsFile, table.concat(lines, "\n").."\n")
 end
@@ -249,23 +345,69 @@ function M.import(source)
     return n
 end
 
--- Looking a saved word up again means it was forgotten. True if it was saved.
-function M.seenAgain(word)
+local function change(action)
     if not exists(database) then return false end
     local db = open()
-    local ok, found = pcall(function()
-        local find = db:prepare("SELECT 1 FROM vocabulary WHERE word=?")
-        local row = find:bind(word):step()
-        find:close()
-        if row then
-            local set = db:prepare("UPDATE vocabulary SET streak_count=0, due_time=? WHERE word=?")
-            set:bind(os.time() + M.interval(0), word):step()
-            set:close()
-        end
-        return row ~= nil
+    local ok, result = pcall(function()
+        sync(db)  -- a word removed on the native screen may have just come back
+        return action(db)
     end)
     db:close()
-    return ok and found
+    if not ok then print("InkLeaf words:", result) end
+    return ok and result
+end
+local function has(db, word)
+    local find = db:prepare("SELECT 1 FROM vocabulary WHERE word=?")
+    local row = find:bind(word):step()
+    find:close()
+    return row ~= nil
+end
+function M.has(word) return change(function(db) return has(db, word) end) end
+function M.remove(word)
+    return change(function(db)
+        local drop = db:prepare("DELETE FROM vocabulary WHERE word=?")
+        drop:bind(word):step()
+        drop:close()
+        return true
+    end)
+end
+-- Looking a saved word up again means it was forgotten. True if it was saved.
+function M.seenAgain(word)
+    return change(function(db)
+        if not has(db, word) then return false end
+        local set = db:prepare("UPDATE vocabulary SET streak_count=0, due_time=? WHERE word=?")
+        set:bind(os.time() + M.interval(0), word):step()
+        set:close()
+        return true
+    end)
+end
+
+-- Seconds spent on reviews and words looked up, per day. The log is shortened on load.
+function M.loadStudy()
+    local days, order, lines = {}, {}, 0
+    for date, seconds, lookups in (read(studyFile) or ""):gmatch("(%d+%-%d+%-%d+)\t(%d+)\t(%d+)\n") do
+        if not days[date] then days[date] = {seconds = 0, lookups = 0}; order[#order + 1] = date end
+        days[date].seconds, days[date].lookups = days[date].seconds + tonumber(seconds), days[date].lookups + tonumber(lookups)
+        lines = lines + 1
+    end
+    M.study = days
+    if lines > #order + 50 then
+        local out = {}
+        for _, d in ipairs(order) do out[#out + 1] = d.."\t"..days[d].seconds.."\t"..days[d].lookups.."\n" end
+        pcall(write, studyFile, table.concat(out))
+    end
+    return days
+end
+function M.log(seconds, lookups)
+    local f = io.open(studyFile, "ab")
+    if not f then return end
+    local date = os.date("%Y-%m-%d")
+    f:write(date, "\t", seconds, "\t", lookups, "\n")
+    f:close()
+    if M.study then
+        local d = M.study[date] or {seconds = 0, lookups = 0}
+        M.study[date] = {seconds = d.seconds + seconds, lookups = d.lookups + lookups}
+    end
 end
 
 function M.list(kind, now)
@@ -281,7 +423,7 @@ function M.list(kind, now)
 end
 function M.start(now)
     local due = M.list(0, now)
-    local s = {queue = {}, done = 0, missed = {}, misses = 0}
+    local s = {queue = {}, done = 0, missed = {}, misses = 0, mark = os.time()}
     for i = 1, math.min(SESSION, #due) do s.queue[i] = due[i] end
     s.total = #s.queue
     return s
@@ -291,11 +433,17 @@ function M.review(card, kind)
     local f = assert(io.open(reviewsFile, "ab"))
     f:write(card.word, "\t", kind, "\t", now, "\n")
     f:close()
-    M.apply(card, kind, now)
+    if kind == "remove" then
+        for i, c in ipairs(M.cards) do if c == card then table.remove(M.cards, i); break end end
+    else M.apply(card, kind, now) end
 end
 function M.answer(s, kind)
     local card = table.remove(s.queue, 1)
     M.review(card, kind)
+    local now = os.time()
+    local seconds = math.max(0, math.min(60, now - s.mark))  -- long pauses are not study time
+    s.mark = now
+    if seconds > 0 then M.log(seconds, 0) end
     if kind == "forgot" then
         if not s.missed[card] then s.missed[card] = true; s.misses = s.misses + 1 end
         s.queue[#s.queue + 1] = card

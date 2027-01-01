@@ -1,4 +1,4 @@
-# InkLeaf 0.8 — Kindle Basic 4
+# InkLeaf 0.9 — Kindle Basic 4
 
 A CrossInk-inspired home screen for a jailbroken Kindle Basic 4.
 
@@ -12,16 +12,21 @@ loading in the background ever fails, `inkleaf/home.loading` stays behind and
 InkLeaf loads KOReader after your choice instead; delete that file to try again.
 If the native screen cannot run, the KOReader shelf appears.
 
-- Home: continue reading, progress, three more books, cached covers
-- Library: a shelf for each folder in `documents` with finished counts, sorting by
-  recent or title, search without accents, cleaned-up file names
+- Home: continue reading, words to review, today's minutes and streak, three more books
+- Library: a shelf for each folder in `documents` , sorting by recent or title,
+  search without accents, cleaned-up file names. Each shelf has a progress screen with
+  finished books, reading speed (EPUB), words saved per book and a Continue button
+- Look-up pop-up: Vietnamese first, with English, word origin, the whole sentence and
+  saving one tap away. The words around it decide between noun and verb
+- A line under each page: Home, page number, word hints on or off
+- Sleep screen with a word to remember (not while the native home screen is open)
 - Vietnamese hints above difficult words in English EPUBs, by level (B1, B2 or C1
   and up). They are drawn over the page, so book files never change. Words you
   saved always get one until you have learned them
 - Learn: flashcards for words you looked up, word lists, reading stats, and a
-  daily reading goal with the last seven days
-- Settings: compact list, covers, cover on sleep, saving words, Vietnamese
-  dictionary first, flashcard answer in Vietnamese or English
+  daily reading goal with this week; reviews count as reading time
+- Settings: Vietnamese dictionary first, saving words, flashcard answer, daily goal,
+  word hints, sleep screen (word, cover or standard), compact list, covers
 
 ## Learning English
 
@@ -31,8 +36,14 @@ A review shows up to ten due words; intervals are the same as in KOReader's
 vocabulary builder, which shares the word list. Words saved in standard KOReader
 are copied in on the first start; its own list is not changed.
 
+**Sentence** in the pop-up translates online through KOReader's Google Translate
+support. It asks once before the first sentence is sent, and needs Wi-Fi. Everything
+else works offline. **English -> Full dictionary** opens KOReader's own window, which
+also appears for words the pop-up cannot explain.
+
 Meanings come from the StarDict dictionaries installed in KOReader: any
-English-Vietnamese one whose entries start with `@word`, and GCIDE for English.
+English-Vietnamese one whose entries start with `@word`, GCIDE for English
+and the Online Etymology Dictionary for origins.
 GCIDE is old, so some English definitions are dated. Word forms not found are
 tried without their ending. Answers are written to `inkleaf/reviews.tsv` and
 move into KOReader's database the next time it refreshes the word list.

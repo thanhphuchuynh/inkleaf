@@ -1,6 +1,7 @@
 #!/bin/sh
 # Run InkLeaf inside real KOReader in Docker.
 # DICT=<folder with StarDict dictionaries> also checks meanings.
+# ONLINE=1 also sends one fixed sentence to the translation service.
 # Usage: test_koreader.sh <unpacked koreader-linux-arm64 dir> <folder with at least two books> [output dir]
 set -eu
 here=$(cd "$(dirname "$0")" && pwd); ko=$(cd "$1" && pwd)/lib/koreader; books=$(cd "$2" && pwd)
@@ -26,11 +27,11 @@ sqlite3 "$out/old.sqlite3" "CREATE TABLE vocabulary (word TEXT NOT NULL UNIQUE, 
 CREATE TABLE title (id INTEGER NOT NULL UNIQUE, name TEXT UNIQUE, filter INTEGER NOT NULL DEFAULT 1, PRIMARY KEY(id));
 INSERT INTO title VALUES (7,'Old Book',1); PRAGMA user_version=20240905;
 INSERT INTO vocabulary VALUES ('drill',7,1000,1000,1300,0,'It was late. He bought two','yesterday. Then he left',0,'drills'),('the',7,1000,1000,1300,0,'a','b',0,NULL);"
-docker run --rm ${DICT:+-e HAS_DICT=1 -v "$(cd "$DICT" && pwd):/dict:ro"} -e MODE="$mode" --platform linux/arm64 -v "$ko:/opt/ko:ro" -v "$books:/src:ro" -v "$out:/mnt/us/inkleaf" debian:bookworm-slim sh -c '
+docker run --rm ${ONLINE:+-e ONLINE=1} ${DICT:+-e HAS_DICT=1 -v "$(cd "$DICT" && pwd):/dict:ro"} -e MODE="$mode" --platform linux/arm64 -v "$ko:/opt/ko:ro" -v "$books:/src:ro" -v "$out:/mnt/us/inkleaf" debian:bookworm-slim sh -c '
 mkdir -p /mnt/us/documents && cp -r /src/. /mnt/us/documents/ && cp -r /opt/ko /mnt/us/koreader && cd /mnt/us/koreader
 mkdir -p data settings; [ ! -d /dict ] || cp -r /dict data/dict; mv /mnt/us/inkleaf/old.sqlite3 settings/vocabulary_builder.sqlite3
 find /mnt/us/documents -type f \( -name "*.epub" -o -name "*.pdf" \) -print0 | sort -z > /mnt/us/inkleaf/catalog
-export KO_HOME=/mnt/us/inkleaf SDL_VIDEODRIVER=${SDL:-offscreen} EMULATE_READER_W=1072 EMULATE_READER_H=1448 LC_ALL=C.UTF-8
+export STARDICT_DATA_DIR=/mnt/us/koreader/data/dict KO_HOME=/mnt/us/inkleaf SDL_VIDEODRIVER=${SDL:-offscreen} EMULATE_READER_W=1072 EMULATE_READER_H=1448 LC_ALL=C.UTF-8
 timeout 100 ./luajit reader.lua /mnt/us/documents; echo "KOReader exit code $?"' > "$out/run.log" 2>&1 || true
 grep -E "TEST|timing|Patching failed|InkLeaf|exit code|rror|egmentation" "$out/run.log" || tail -30 "$out/run.log"
 case $mode in

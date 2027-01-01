@@ -26,5 +26,5 @@ arm:
 archive: test
 	rm -f build/InkLeaf-Basic4.zip
 	cd package && zip -q ../build/InkLeaf-Basic4.zip extensions/inkleaf/config.xml extensions/inkleaf/menu.json documents/InkLeaf.sh inkleaf/icon.png \
-		inkleaf/index inkleaf/home inkleaf/shelf.lua inkleaf/learn.lua inkleaf/library.lua inkleaf/hints.lua inkleaf/levels.tsv inkleaf/start.sh inkleaf/patches/1-inkleaf-home.lua \
+		inkleaf/index inkleaf/home inkleaf/shelf.lua inkleaf/learn.lua inkleaf/library.lua inkleaf/hints.lua inkleaf/lookup.lua inkleaf/page.lua inkleaf/sleep.lua inkleaf/levels.tsv inkleaf/start.sh inkleaf/patches/1-inkleaf-home.lua \
 		inkleaf/patches/2-inkleaf.lua inkleaf/patches/21-inkleaf-wait.lua inkleaf/patches/22-inkleaf-hints.lua inkleaf/patches/8-inkleaf-state.lua

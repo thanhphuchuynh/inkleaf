@@ -203,7 +203,8 @@ static bool drawCover(Canvas &c, const string &path, int x, int y, int w, int h)
 
 struct Book {
     string path, title, author, ext, cover, shelf, key;
-    int progress = 0;
+    string name;  // title inside the book, as saved with its words
+    int progress = 0, words = 0, seconds = 0;
     long long opened = 0;
     bool finished = false;
 };
@@ -236,6 +237,7 @@ struct App {
     string shelf, query;
     std::vector<std::pair<string, int>> days;  // date, minutes
     string stats[5];
+    std::vector<string> chips;
     string action, target;  // non-empty action: finished
 
     bool init(const string &dir, const string &fonts) {
@@ -259,8 +261,15 @@ struct App {
         const int goal = atoi(slurp(root + "/goal").c_str());
         st.goal = goal >= 1 && goal <= 999 ? goal : 20;
         readState();
+        // Pages read with InkLeaf: path, title, words, seconds.
+        for (auto &line : split(slurp(root + "/reading.tsv"), '\n')) {
+            auto f = split(line, '\t');
+            Book *b = f.size() == 4 ? find(f[0]) : nullptr;
+            if (b) { b->name = fold(f[1]); b->words = atoi(f[2].c_str()); b->seconds = atoi(f[3].c_str()); }
+        }
         learn.root = root;
         learn.load();
+        learn.loadStudy();
         st.list = 1;
         update();
         return true;
@@ -305,10 +314,6 @@ struct App {
                 historyCount = std::max(0, atoi(f[1].c_str()));
             } else if (f[0] == "stats" && f.size() == 6) {
                 for (int i = 1; i < 4; ++i) stats[i] = f[i];
-                char today[16];
-                time_t now = time(nullptr);
-                strftime(today, sizeof today, "%Y-%m-%d", localtime(&now));
-                stats[4] = f[5] == today ? f[4] : "0h 00m";
             } else if (f[0] == "options" && f.size() >= 3) {
                 st.compact = f[1] == "1";
                 covers = f[2] == "1";
@@ -331,13 +336,56 @@ struct App {
         const tm t = dayBefore(daysAgo);
         char key[16];
         strftime(key, sizeof key, "%Y-%m-%d", &t);
-        for (auto &d : days) if (d.first == key) return d.second;
-        return 0;
+        int minutes = 0, seconds = 0;
+        for (auto &d : days) if (d.first == key) minutes = d.second;
+        for (auto &d : learn.study) if (d.date == key) seconds += d.seconds;
+        return minutes + seconds / 60;
+    }
+    int lookedUp() const {  // since Monday
+        int n = 0;
+        for (int i = 0; i <= st.today; ++i) {
+            const tm t = dayBefore(i);
+            char key[16];
+            strftime(key, sizeof key, "%Y-%m-%d", &t);
+            for (auto &d : learn.study) if (d.date == key) n += d.lookups;
+        }
+        return n;
     }
     // Days in a row that met the goal. Today only counts once it is met.
     int streak() const {
         int n = minutesOn(0) >= st.goal;
         while (n < 400 && minutesOn(n + (minutesOn(0) < st.goal)) >= st.goal) ++n;
+        return n;
+    }
+    // "All", then the three largest shelves; the open shelf is always one of them.
+    void makeChips() {
+        std::vector<std::pair<int, string>> sizes;
+        for (auto &s : shelves) if (!s.empty()) {
+            int n = 0;
+            for (auto &b : all) n += b.shelf == s;
+            sizes.push_back({n, s});
+        }
+        std::stable_sort(sizes.begin(), sizes.end(), [](const std::pair<int, string> &a, const std::pair<int, string> &b) { return a.first > b.first; });
+        chips.assign(1, "");
+        for (size_t i = 0; i < sizes.size() && i < 3; ++i) chips.push_back(sizes[i].second);
+        if (std::find(chips.begin(), chips.end(), shelf) == chips.end()) chips.back() = shelf;
+        st.chips = int(chips.size());
+        st.chip = int(std::find(chips.begin(), chips.end(), shelf) - chips.begin());
+        st.shelved = !shelf.empty();
+    }
+    // The book to go on with on a shelf: the last one opened that is not finished.
+    const Book *nextBook() const {
+        for (int i : filtered) if (all[i].opened && !all[i].finished) return &all[i];
+        for (int i : filtered) if (!all[i].finished) return &all[i];
+        return filtered.empty() ? nullptr : &all[filtered[0]];
+    }
+    int savedFrom(const Book &b) const {
+        const string title = fold(b.title);
+        int n = 0;
+        for (auto &c : learn.cards) {
+            const string from = fold(c.book);
+            n += !from.empty() && (from == b.name || from == title || fold(cleanTitle(c.book)) == title);
+        }
         return n;
     }
     static int pagesFor(size_t items, int rows) { return std::max(1, int(items + rows - 1) / rows); }
@@ -348,6 +396,7 @@ struct App {
         st.saved = int(learn.cards.size());
         st.has_last = historyCount > 0 && !recent.empty();
         shown.clear();
+        if (st.tab == 1) makeChips();
         if (st.tab == 0) {
             auto push = [&](const Book &b) {
                 if (shown.size() == 4) return;
@@ -364,20 +413,21 @@ struct App {
             const string wanted = fold(query);
             for (size_t i = 0; i < all.size(); ++i)
                 if (searching ? !query.empty() && matches(all[i].key, wanted) : shelf.empty() || all[i].shelf == shelf) filtered.push_back(int(i));
-            if (searching || !st.sort)
+            if (searching || !st.sort || st.view == INK_VIEW_PROGRESS)
                 std::stable_sort(filtered.begin(), filtered.end(), [&](int a, int b) { return all[a].opened > all[b].opened; });
             if (st.view == INK_VIEW_SHELVES) {
                 st.pages = pagesFor(shelves.size(), 7);
                 st.page = std::max(1, std::min(st.pages, st.page));
             } else {
-                const int rows = searching ? 4 : st.rows;
+                const int rows = searching ? 4 : st.view == INK_VIEW_PROGRESS ? 5 : st.rows;
                 st.pages = pagesFor(filtered.size(), rows);
                 st.page = searching ? 1 : std::max(1, std::min(st.pages, st.page));
                 for (size_t i = size_t(st.page - 1) * rows; i < filtered.size() && int(shown.size()) < rows; ++i)
                     shown.push_back(all[filtered[i]]);
             }
         }
-        for (int i = 0; i < 7; ++i) st.week[i] = minutesOn(6 - i);
+        st.today = (dayBefore(0).tm_wday + 6) % 7;
+        for (int i = 0; i < 7; ++i) st.week[i] = i <= st.today ? minutesOn(st.today - i) : 0;
         st.count = int(shown.size());
         if (st.tab == 1 && st.view == INK_VIEW_SHELVES) st.count = std::min(7, int(shelves.size()) - (st.page - 1) * 7);
         if (st.tab == 2 && st.view == INK_VIEW_WORDS) {
@@ -405,28 +455,34 @@ struct App {
     static string plural(int n) { return std::to_string(n) + (n == 1 ? " word" : " words"); }
     string learnText(const string &key, int slot) const {
         if (key == "@review") return plural(st.due) + " to review";
-        if (key == "@today") return std::to_string(minutesOn(0)) + " of " + std::to_string(st.goal) + " min   ›";
-        if (key == "@goal") return std::to_string(st.goal) + " minutes";
-        if (key == "@minutes") return std::to_string(st.week[slot]);
-        if (key == "@day") {
-            const tm t = dayBefore(6 - slot);
-            static const char *const names[] = {"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"};
-            return names[t.tm_wday];
-        }
+        const string goal = std::to_string(minutesOn(0)) + " OF " + std::to_string(st.goal) + " MIN";
+        if (key == "@goalline") return "TODAY: " + goal;
+        if (key == "@todayline") return goal + " TODAY";
+        if (key == "@streakline") return streak() ? std::to_string(streak()) + "-DAY STREAK" : "";
+        if (key == "@goalnum") return std::to_string(st.goal);
+        if (key == "@minutes") return slot <= st.today ? std::to_string(st.week[slot]) : "";
+        if (key == "@day") return string(1, "MTWTFSS"[slot]);
         if (key == "@streak" || key == "@hint") {
-            const int n = streak();
-            if (n) return "Goal reached " + (n == 1 ? string(st.week[6] >= st.goal ? "today" : "yesterday") : std::to_string(n) + " days in a row");
-            return key == "@hint" ? "Hold a word in a book to save it here." : std::to_string(std::max(0, st.goal - st.week[6])) + " min to go today";
+            const int n = streak(), today = minutesOn(0);
+            if (n) return "Goal reached " + (n == 1 ? string(today >= st.goal ? "today" : "yesterday") : std::to_string(n) + " days in a row");
+            return key == "@hint" ? "Hold a word in a book to save it here." : std::to_string(std::max(0, st.goal - today)) + " min to go today";
         }
+        if (key == "@duenum") return std::to_string(st.due);
+        if (key == "@duewords") return st.due == 1 ? "word to" : "words to";
+        if (key == "@donewords") return learn.done == 1 ? "word reviewed" : "words reviewed";
+        if (key == "@total") return stats[3] + "   ›";
+        if (key == "@lookedup") return std::to_string(lookedUp());
+        if (key == "@knownof") return std::to_string(learn.list(2).size()) + " of " + std::to_string(st.saved);
         if (key == "@due") return st.due ? plural(st.due) : st.saved ? "All done" : "No words yet";
         if (key == "@next") return learn.next();
-        if (key == "@saved") return std::to_string(st.saved) + "   ›";
+        if (key == "@saved") return std::to_string(st.saved) + " saved   ›";
         if (key == "@learned") return std::to_string(learn.list(2).size()) + "   ›";
         if (key == "@session") return std::to_string(learn.done + 1) + " of " + std::to_string(learn.total);
-        if (key == "@reviewed") return plural(learn.done) + " reviewed";
+        if (key == "@donenum") return std::to_string(learn.done);
+        if (key == "@nextready") return st.due ? "now" : learn.cards.empty() ? "–" : "in " + learn.wait();
+        if (key == "@continueread") return "Continue reading" + (recent.empty() ? "" : "  " + recent[0].title);
         if (key == "@first") return std::to_string(learn.done - int(learn.missed.size()));
         if (key == "@missed") return std::to_string(learn.missed.size());
-        if (key == "@left") return std::to_string(st.due);
         const Card *c = card();
         if (st.view == INK_VIEW_WORDS) {
             const size_t i = size_t(st.page - 1) * 7 + slot;
@@ -441,8 +497,10 @@ struct App {
         if (key == "@sound") return c->sound;
         if (key == "@sentence") return c->sentence;
         if (key == "@book") return c->book.empty() ? "" : "From " + c->book;
+        if (key == "@origincap") return c->origin.empty() ? "" : "WORD ORIGIN";
+        if (key == "@origin") return c->origin;
         if (key == "@again") return "again in " + span(interval(c->streak + 1));
-        if (key == "@when") return c->due <= Learn::now() ? "Ready to review" : "Next review in " + span(c->due - Learn::now());
+        if (key == "@when") return c->due <= Learn::now() ? "Next review: today" : "Next review in " + span(c->due - Learn::now());
         return "";
     }
 
@@ -452,7 +510,23 @@ struct App {
         return true;
     }
     string libraryText(const string &key, int slot) const {
-        if (key == "@shelf") return (shelf.empty() ? "All books" : shelf) + "  ›";
+        if (key == "@shelftitle") return shelf.empty() ? "All books" : shelf;
+        if (key == "@progresslink") return shelf + " progress  ›";
+        if (key == "@sorted") return st.sort ? "Sorted by title  ›" : "Sorted by recent  ›";
+        if (key == "@chip") return slot >= int(chips.size()) ? "" : chips[slot].empty() ? "All" : chips[slot];
+        if (key == "@finishedof") {
+            int n = 0;
+            for (int b : filtered) n += all[b].finished;
+            return std::to_string(n) + " / " + std::to_string(filtered.size());
+        }
+        if (key == "@speed") {  // filtered is sorted by last opened here
+            for (int b : filtered) if (all[b].seconds >= 60) return std::to_string(all[b].words * 60LL / all[b].seconds);
+            return "–";
+        }
+        if (key == "@continue") {
+            const Book *b = nextBook();
+            return b ? (b->opened ? "Continue: " : "Start: ") + b->title : "No books here yet";
+        }
         if (key == "@query") return query.empty() ? "Type a title" : query + "_";
         if (key == "@empty") return query.empty() ? "You can leave out accents." : "No books found";
         const size_t i = size_t(st.page - 1) * 7 + slot;
@@ -474,16 +548,23 @@ struct App {
         const string key = n.text ? n.text : "";
         if (key.empty() || key[0] != '@') return key;
         if (key == "@status") return status();
-        if (key == "@pages") return std::to_string(st.page) + " / " + std::to_string(st.pages) + "   ·   " + std::to_string(st.tab == 2 ? words.size() : st.view ? shelves.size() : filtered.size());
-        if (key == "@value") return n.slot >= 0 && n.slot < 5 ? stats[n.slot] : "";
-        if (st.tab == 2 || key == "@review") return learnText(key, n.slot);
-        if (key == "@shelf" || key == "@query" || key == "@empty" || key == "@shelfname" || key == "@shelfinfo") return libraryText(key, n.slot);
+        if (key == "@pages") return std::to_string(st.page) + " / " + std::to_string(st.pages) + "   ·   " + std::to_string(st.tab == 2 ? words.size() : st.view == INK_VIEW_SHELVES ? shelves.size() : filtered.size());
+        if (key == "@value") return n.slot == 4 ? std::to_string(minutesOn(0)) + " min" : n.slot >= 0 && n.slot < 4 ? stats[n.slot] : "";
+        if (st.tab == 2 || key == "@review" || key == "@goalline" || key == "@streakline") return learnText(key, n.slot);
+        for (const char *k : {"@shelftitle", "@progresslink", "@sorted", "@chip", "@finishedof", "@speed", "@continue", "@query", "@empty", "@shelfname", "@shelfinfo"})
+            if (key == k) return libraryText(key, n.slot);
         if (n.slot < 0 || n.slot >= int(shown.size())) return "";
         const Book &b = shown[n.slot];
         if (key == "@title") return b.title;
         if (key == "@author") return b.author.empty() ? b.ext : b.author;
         if (key == "@percent") return b.progress ? std::to_string(b.progress) + "% read" : "Open book  ›";
-        return b.finished ? "Finished" : b.progress ? std::to_string(b.progress) + "%" : b.ext;
+        if (key == "@where") return b.shelf;
+        if (key == "@pstate") {
+            const Book *next = nextBook();
+            const int n = savedFrom(b);
+            return (b.finished ? "Done" : !b.opened ? "New" : next && next->path == b.path ? "Reading now" : "Started") + (n ? ", " + plural(n) + " saved" : "");
+        }
+        return b.finished ? "Finished" : b.progress ? std::to_string(b.progress) + "%" : b.opened ? "Started" : "New";
     }
     void paint(Canvas &c) const {
         c.rect(0, 0, c.w, c.h, 255);
@@ -516,6 +597,8 @@ struct App {
 
     // Returns true if the screen changed or the app finished.
     bool act(int a) {
+        const bool sure = st.confirm && a == INK_REMOVE;
+        st.confirm = a == INK_REMOVE && !sure;
         if (a == INK_EXIT) action = "exit";
         else if (a == INK_FILES) action = "files";
         else if (a == INK_TAB + 3) action = "settings";
@@ -533,18 +616,26 @@ struct App {
         } else if (a == INK_SORT) {
             st.sort = !st.sort;
             st.page = 1;
-        } else if (a == INK_SHELVES || a == INK_SEARCH) {
-            st.view = a == INK_SHELVES ? INK_VIEW_SHELVES : INK_VIEW_SEARCH;
+        } else if (a == INK_SHELVES || a == INK_SEARCH || a == INK_PROGRESS) {
+            st.view = a == INK_SHELVES ? INK_VIEW_SHELVES : a == INK_SEARCH ? INK_VIEW_SEARCH : INK_VIEW_PROGRESS;
             st.page = 1;
         } else if (a >= INK_SHELF && a < INK_SHELF + 7 && size_t(st.page - 1) * 7 + a - INK_SHELF < shelves.size()) {
             shelf = shelves[size_t(st.page - 1) * 7 + a - INK_SHELF];
             st.view = 0;
             st.page = 1;
+        } else if (a >= INK_CHIP && a < INK_CHIP + int(chips.size()) && a < INK_CHIP + 4) {
+            shelf = chips[a - INK_CHIP];
+            st.page = 1;
+        } else if (a == INK_CONTINUE) {
+            const Book *b = nextBook();
+            if (!b) return false;
+            action = "open";
+            target = b->path;
         } else if (a >= INK_KEY && a <= INK_KEY_CLEAR) {
             if (a == INK_KEY_CLEAR) query.clear();
             else if (a == INK_KEY_DELETE) { if (!query.empty()) query.pop_back(); }
             else if (query.size() < 30) query += a == INK_KEY_SPACE ? ' ' : char(a - INK_KEY < 26 ? 'a' + a - INK_KEY : '0' + a - INK_KEY - 26);
-        } else if (a == INK_GOAL) st.view = INK_VIEW_GOAL;
+        } else if (a == INK_GOAL) { st.tab = 2; st.view = INK_VIEW_GOAL; }
         else if (a >= INK_MINUTES && a < INK_MINUTES + 4) {
             static const int values[] = {10, 20, 30, 45};
             st.goal = values[a - INK_MINUTES];
@@ -564,6 +655,8 @@ struct App {
         else if (a == INK_KNOW && card()) {
             learn.review(word, "know");
             st.view = INK_VIEW_WORDS;
+        } else if (a == INK_REMOVE && card()) {
+            if (sure) { learn.remove(word); st.view = INK_VIEW_WORDS; }
         } else if (a == INK_READ && !recent.empty()) {
             action = "open";
             target = recent[0].path;
@@ -584,8 +677,8 @@ struct App {
     bool tap(int x, int y) { return act(ink_hit(nodes, count, x, y)); }
     string farewell() const {
         if (action == "open") {
-            for (auto &b : shown) if (b.path == target) return "Opening  " + b.title;
-            return "Opening  " + recent[0].title;
+            for (auto *list : {&shown, &recent, &all})
+                for (auto &b : *list) if (b.path == target) return "Opening  " + b.title;
         }
         return action == "exit" ? "Closing" : "Loading";
     }
