@@ -1,4 +1,4 @@
-# InkLeaf 0.6 — Kindle Basic 4
+# InkLeaf 0.6.1 — Kindle Basic 4
 
 A CrossInk-inspired home screen for a jailbroken Kindle Basic 4.
 
@@ -34,9 +34,10 @@ move into KOReader's database the next time it refreshes the word list.
 
 ## Install
 
-Requires KUAL and standard KOReader in `/mnt/us/koreader`. Copy the two folders
-from the release ZIP to USB storage, merging `extensions`. Eject, then choose
-KUAL -> Open InkLeaf. Firmware and boot files are not touched.
+Requires KUAL and standard KOReader in `/mnt/us/koreader`. Copy the folders
+from the release ZIP to USB storage, merging `extensions` and `documents`. Eject,
+then tap InkLeaf in the library, or choose KUAL -> Open InkLeaf. The library item
+needs sh_integration, part of the KindleModding Universal Hotfix. Firmware and boot files are not touched.
 
 Covers, progress and stats on the native screen are saved each time KOReader
 closes, so the first start shows plain boxes. Covers live in
@@ -44,7 +45,8 @@ closes, so the first start shows plain boxes. Covers live in
 are unsupported. Book progress sidecars may be shared with KOReader.
 
 After a failure, check `inkleaf/launch.log` and `koreader/crash.log`. To uninstall,
-remove `inkleaf` and `extensions/inkleaf`, never the whole `extensions` folder.
+remove `inkleaf`, `extensions/inkleaf` and `documents/InkLeaf.sh`, never the whole
+`extensions` or `documents` folder.
 
 ## Build (macOS)
 

@@ -86,7 +86,7 @@ function M.layout(s)
         label(700,837,300,70,"Next  ›",17,middle,NEXT)
     elseif s.tab==3 then
         for i=0,6 do row(95+i*100,100,settings[i+1],"@value",i==6 and FILES or SETTING+i,i) end
-        label(45,815,910,75,"InkLeaf 0.6   /   KOReader",14,CENTER)
+        label(45,815,910,75,"InkLeaf 0.6.1   /   KOReader",14,CENTER)
     elseif view==0 then
         label(45,95,910,50,"TO REVIEW",15,BOLD)
         label(45,145,910,105,"@due",36,BOLD)

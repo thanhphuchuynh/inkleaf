@@ -15,6 +15,7 @@ test: build/shelf.so build/index build/home
 	cp $(APP)/shelf.lua $(APP)/learn.lua build
 	KO_HOME=build luajit test.lua
 	sh -n $(APP)/start.sh
+	sh -n package/documents/InkLeaf.sh
 	python3 test_index.py
 	python3 test_home.py
 test-arm:
@@ -24,6 +25,6 @@ arm:
 	$(ZIG) c++ -target arm-linux-musleabihf -mcpu=cortex_a7 -static -Os -s -fno-exceptions -fno-rtti home.cpp shelf.cpp -o $(APP)/home
 archive: test
 	rm -f build/InkLeaf-Basic4.zip
-	cd package && zip -q ../build/InkLeaf-Basic4.zip extensions/inkleaf/config.xml extensions/inkleaf/menu.json \
+	cd package && zip -q ../build/InkLeaf-Basic4.zip extensions/inkleaf/config.xml extensions/inkleaf/menu.json documents/InkLeaf.sh inkleaf/icon.png \
 		inkleaf/index inkleaf/home inkleaf/shelf.lua inkleaf/learn.lua inkleaf/start.sh inkleaf/patches/1-inkleaf-home.lua \
 		inkleaf/patches/2-inkleaf.lua inkleaf/patches/21-inkleaf-wait.lua inkleaf/patches/8-inkleaf-state.lua
