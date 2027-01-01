@@ -76,7 +76,7 @@ function M.layout(s)
             line(45,y+113,910)
             if s.tab==3 then target(0,y,1000,114,i==5 and FILES or SETTING+i) end
         end
-        label(45,815,910,75,s.tab==2 and "Reading time uses saved KOReader sessions." or "InkLeaf 0.4.1   /   KOReader",14,CENTER)
+        label(45,815,910,75,s.tab==2 and "Reading time uses saved KOReader sessions." or "InkLeaf 0.5   /   KOReader",14,CENTER)
     end
     line(0,916,1000,2)
     for i=0,3 do

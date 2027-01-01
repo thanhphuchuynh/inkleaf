@@ -67,6 +67,8 @@ def call(n, a):
         size = up(a[1]); p = nextmap; nextmap += size + 4096; mu.mem_map(p, size)
         if not a[3] & 0x20: mu.mem_write(p, os.pread(a[4], a[1], a[5] * 4096))
         return p
+    if n == 38:
+        os.rename(text(a[0]), text(a[1])); return 0
     if n == 196:
         st = os.lstat(text(a[0])); mu.mem_write(a[1], stat64(st)); return 0
     if n == 195:

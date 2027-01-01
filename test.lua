@@ -119,22 +119,32 @@ assert(state:find("\noptions\t1\t0\n",1,true),state)
 
 -- Early patch: every native result, including failure.
 p["ffi/util"]={gettime=function() return 5,0 end}
-local realExecute,realExit=os.execute,os.exit
-local function early(status,result,first)
+local realPopen,realExit,realRequire=io.popen,os.exit,require
+local function early(lines,result,first,marker)
     arg={first or "/mnt/us/documents"}
-    p.inkleaf_start=nil
+    p.inkleaf_start,p.inkleaf_bg,p.inkleaf_timer=nil,nil,nil
+    os.remove(home.."/home.action"); os.remove(home.."/home.loading")
+    if marker then io.open(home.."/home.loading","wb"):close() end
     local exited
-    os.execute=function()
-        if result then local f=io.open(home.."/home.action","wb"); f:write(result); f:close() end
-        return status
+    io.popen=function(cmd)
+        assert(cmd:sub(1,5)=="exec ")
+        local i=0
+        return {read=function()
+            i=i+1
+            if i==2 and result then local f=io.open(home.."/home.action","wb"); f:write(result); f:close() end
+            return lines[i]
+        end,close=function() end}
     end
     os.exit=function(code) exited=code; error("exit") end
     pcall(dofile,"package/inkleaf/patches/1-inkleaf-home.lua")
-    os.execute,os.exit=realExecute,realExit
+    local bg=p.inkleaf_bg
+    if bg then pcall(bg.finish) end
+    io.popen,os.exit,require=realPopen,realExit,realRequire
+    package.preload["device/kindle/device"]=nil
     assert(not io.open(home.."/home.action"))
-    return arg[1],p.inkleaf_start,exited
+    return bg and bg.path~="" and bg.path or arg[1],p.inkleaf_start,exited,bg
 end
-assert(early(0,"open\n"..path.."Tiếng Việt.pdf\n")==path.."Tiếng Việt.pdf")
+assert(early({"shown","ok 5000"},"open\n"..path.."Tiếng Việt.pdf\n")==path.."Tiếng Việt.pdf")
 assert(p.inkleaf_timer and p.inkleaf_timer.now()==5000)
 -- Timing hook: runs once, passes arguments through, then restores the original.
 do
@@ -143,19 +153,26 @@ do
     p["apps/reader/readerui"].doShowReader=original
     ui.nextTick=function(_,fn) fn() end
     local show=fm.showFiles
-    dofile("package/inkleaf/patches/2-inkleaf.lua")
+    dofile("package/inkleaf/patches/21-inkleaf-wait.lua")
     fm.showFiles=show
     local rui=p["apps/reader/readerui"]
     assert(rui.doShowReader~=original)
     rui:doShowReader("book")
     assert(seen==1 and rui.doShowReader==original and not p.inkleaf_timer)
 end
-assert(select(3,early(0,"exit\n\n"))==0)
-assert(select(2,early(0,"settings\n\n"))=="settings")
-local a,b,c=early(256,nil)
+assert(select(3,early({"shown","ok 5000"},"exit\n\n"))==0)
+assert(select(2,early({"shown","ok 5000"},"settings\n\n"))=="settings")
+local a,b,c,d=early({},nil)  -- home could not start
+assert(not d)
+a,b,c,d=early({"shown"},nil)  -- home died later
+assert(d and not d.action)
+-- After a crash while loading, use the plain sequential start.
+a,b,c,d=early({"shown","ok 5000"},"open\n/b.epub\n",nil,true)
+assert(a=="/b.epub" and not d)
+a,b,c=early({},nil)
 assert(a=="/mnt/us/documents" and not b and not c)
-assert(early(0,"open\n/x.epub\n","/some/book.epub")=="/some/book.epub")
-early(0,"settings\n\n"); quit=false
+assert(early({"shown","ok 5000"},"open\n/x.epub\n","/some/book.epub")=="/some/book.epub")
+early({"shown","ok 5000"},"settings\n\n"); quit=false
 fm:showFiles()
 assert(screen.state.tab==3)
 print("Home, covers, navigation, progress, stats, settings, resume and exit passed")

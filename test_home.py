@@ -76,16 +76,4 @@ with tempfile.TemporaryDirectory() as root:
 
     assert run(root, "870,950")[1] == ["settings", ""]
     assert run(root, "890,40")[1] == ["exit", ""]
-    # Preloading: program folders plus the current book, nothing else.
-    import os
-    ko = Path(root, "ko")
-    for name, size in {"luajit": 10, "libs/a.so": 200000, "frontend/ui/x.lua": 300, "plugins/p/main.lua": 5,
-                       "fonts/big.ttf": 999, "frontend/._x.lua": 77}.items():
-        Path(ko, name).parent.mkdir(parents=True, exist_ok=True)
-        Path(ko, name).write_bytes(bytes(size))
-    Path(ko, "frontend/loop").symlink_to(ko)
-    here = os.getcwd()
-    cmd = [str(Path(here, c)) if Path(here, c).is_file() else c for c in command]
-    got = subprocess.check_output([*cmd, root, here + "/build/fonts", "--warm"], cwd=ko, text=True)
-    assert got == "4 files, 200315 bytes\n", got
 print(f"Native home passed ({checks} runs)")

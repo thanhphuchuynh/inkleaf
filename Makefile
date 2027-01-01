@@ -9,7 +9,7 @@ build/shelf.so: shelf.cpp shelf.h | build
 	$(CXX) $(CXXFLAGS) -dynamiclib shelf.cpp -o $@
 build/index: index.cpp | build
 	$(CXX) $(CXXFLAGS) $< -o $@
-build/home: home.cpp kindle.h warm.h shelf.cpp shelf.h third_party/stb_truetype.h | build
+build/home: home.cpp kindle.h shelf.cpp shelf.h third_party/stb_truetype.h | build
 	$(CXX) $(CXXFLAGS) home.cpp shelf.cpp -o $@
 test: build/shelf.so build/index build/home
 	cp $(APP)/shelf.lua build
@@ -30,4 +30,4 @@ archive: test
 	rm -f build/InkLeaf-Basic4.zip
 	cd package && zip -q ../build/InkLeaf-Basic4.zip extensions/inkleaf/config.xml extensions/inkleaf/menu.json \
 		inkleaf/index inkleaf/home inkleaf/shelf.lua inkleaf/start.sh inkleaf/patches/1-inkleaf-home.lua \
-		inkleaf/patches/2-inkleaf.lua inkleaf/patches/8-inkleaf-state.lua
+		inkleaf/patches/2-inkleaf.lua inkleaf/patches/21-inkleaf-wait.lua inkleaf/patches/8-inkleaf-state.lua

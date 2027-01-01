@@ -1,4 +1,4 @@
-// InkLeaf native home screen. It runs before KOReader loads its interface and
+// InkLeaf native home screen. KOReader loads behind it, and it
 // writes the chosen action to <root>/home.action. Any failure exits non-zero,
 // and the Lua shelf takes over.
 #include <algorithm>
@@ -332,14 +332,14 @@ struct App {
         return action == "exit" ? "Closing" : "Loading";
     }
     bool save() const {
-        FILE *f = fopen((root + "/home.action").c_str(), "wb");
+        const string path = root + "/home.action";
+        FILE *f = fopen((path + ".new").c_str(), "wb");
         if (!f) return false;
         bool ok = fprintf(f, "%s\n%s\n", action.c_str(), target.c_str()) > 0;
-        return !fclose(f) && ok;
+        return !fclose(f) && ok && !rename((path + ".new").c_str(), path.c_str());
     }
 };
 
-#include "warm.h"
 #ifdef __linux__
 #include "kindle.h"
 #endif
@@ -348,12 +348,6 @@ int main(int argc, char **argv) {
     if (argc < 3) return 2;
     App app;
     if (!app.init(argv[1], argv[2])) { fprintf(stderr, "InkLeaf home: fonts unavailable\n"); return 3; }
-    if (argc == 4 && !strcmp(argv[3], "--warm")) {  // test mode
-        Warm w(64 << 20);
-        w.koreader(app.recent.empty() ? "" : app.recent[0].path);
-        printf("%zu files, %zu bytes\n", w.files, w.bytes);
-        return 0;
-    }
     // Test mode: home <root> <fonts> --sim out.pgm [x,y | swipe-left | swipe-right]...
     if (argc >= 5 && !strcmp(argv[3], "--sim")) {
         for (int i = 5; i < argc && app.action.empty(); ++i) {
@@ -372,7 +366,12 @@ int main(int argc, char **argv) {
         return fclose(f) ? 4 : 0;
     }
 #ifdef __linux__
-    return runKindle(app);
+    const int status = runKindle(app);
+    // Printed after the touchscreen and display are released.
+    timespec t;
+    clock_gettime(CLOCK_REALTIME, &t);
+    if (!status) printf("ok %lld\n", (long long)t.tv_sec * 1000 + t.tv_nsec / 1000000);
+    return status;
 #else
     return 2;
 #endif

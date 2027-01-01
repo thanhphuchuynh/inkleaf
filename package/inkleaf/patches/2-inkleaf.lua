@@ -19,22 +19,6 @@ local Geom = require("ui/geometry")
 local Range = require("ui/gesturerange")
 local lfs = require("libs/libkoreader-lfs")
 local S = G_reader_settings
--- Log where the time goes when the native home opens a book.
-local timer = package.loaded.inkleaf_timer
-package.loaded.inkleaf_timer = nil
-if timer then
-    local function mark(name) print(string.format("InkLeaf timing: %s %.0f ms",name,timer.now()-timer.start)) end
-    mark("KOReader ready")
-    local RUI = require("apps/reader/readerui")
-    local open = RUI.doShowReader
-    RUI.doShowReader = function(...)
-        RUI.doShowReader = open
-        mark("book opening")
-        open(...)
-        mark("book loaded")
-        UI:nextTick(function() mark("first page drawn") end)
-    end
-end
 local Shelf = require("ui/widget/container/inputcontainer"):extend{covers_fullscreen=true}
 local normal, active = FM.showFiles, nil
 local tab, filter, page = 0,0,1

@@ -14,7 +14,7 @@ local function tap(x, y)
 end
 local function reader() return require("apps/reader/readerui").instance end
 local function shot(name) UI:forceRePaint(); Screen.bb:writePNG(out..name..".png") end
-local first = arg[1]
+local first = io.open(out.."catalog"):read("*a"):match("^[^%z]+")
 local steps = {
     {6, function() assert(reader() and reader().document.file == first, "first book is not open"); shot("1-book") end},
     {1, function() reader():handleEvent(require("ui/event"):new("GotoViewRel", 1)) end},
@@ -29,6 +29,9 @@ local steps = {
     {1, function() local r = reader(); r:onClose(); r:showFileManager() end},
     {3, function() print("TEST PASSED"); tap(890, 40) end},
 }
+if os.getenv("MODE") == "dies" then
+    steps = {{3, function() assert(shelf() and not reader()); print("SHELF SHOWN"); tap(890, 40) end}}
+end
 local function run(i)
     if not steps[i] then return end
     UI:scheduleIn(steps[i][1], function()

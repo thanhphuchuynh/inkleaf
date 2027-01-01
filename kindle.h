@@ -9,7 +9,6 @@
 #include <sys/ioctl.h>
 #include <sys/prctl.h>
 #include <sys/resource.h>
-#include <sys/syscall.h>
 #include <sys/wait.h>
 
 struct MtkUpdate {
@@ -170,33 +169,6 @@ struct Power {
     }
 };
 
-// Lowest-priority helper process. It ends by itself, or as soon as home does.
-struct WarmProcess {
-    pid_t pid = -1;
-    void start(const string &book) {
-        const string mem = slurp("/proc/meminfo");
-        const size_t at = mem.find("MemAvailable:");
-        const long kb = at == string::npos ? 0 : atol(mem.c_str() + at + 13);
-        fprintf(stderr, "InkLeaf home: %ld MB available\n", kb / 1024);
-        if (kb < 100 * 1024) return;  // would only push out something useful
-        pid = fork();
-        if (pid) return;
-        prctl(PR_SET_PDEATHSIG, SIGKILL);
-        setpriority(PRIO_PROCESS, 0, 19);
-        syscall(SYS_ioprio_set, 1, 0, 3 << 13);  // idle I/O class
-        alarm(90);
-        timespec a, b;
-        clock_gettime(CLOCK_MONOTONIC, &a);
-        Warm w(64 << 20);
-        w.koreader(book);
-        clock_gettime(CLOCK_MONOTONIC, &b);
-        fprintf(stderr, "InkLeaf home: preloaded %zu files, %zu KB in %ld ms\n", w.files, w.bytes / 1024,
-                long((b.tv_sec - a.tv_sec) * 1000 + (b.tv_nsec - a.tv_nsec) / 1000000));
-        _exit(0);
-    }
-    ~WarmProcess() { if (pid > 0) { kill(pid, SIGKILL); waitpid(pid, nullptr, 0); } }
-};
-
 static double nowMs() {
     timespec t;
     clock_gettime(CLOCK_MONOTONIC, &t);
@@ -205,6 +177,10 @@ static double nowMs() {
 
 static int runKindle(App &app) {
     const double start = nowMs();
+    // If KOReader dies, release the touchscreen at once so the Kindle stays usable.
+    prctl(PR_SET_PDEATHSIG, SIGTERM);
+    if (getppid() == 1) return 9;
+    setpriority(PRIO_PROCESS, 0, -5);  // stay responsive while KOReader loads
     Touch touch;
     Power power;
     Screen screen;
@@ -215,8 +191,9 @@ static int runKindle(App &app) {
     if (!screen.show(c)) return 7;
     fprintf(stderr, "InkLeaf home: first frame %.0f ms\n", nowMs() - start);
     power.open();
-    WarmProcess warm;
-    warm.start(app.recent.empty() ? "" : app.recent[0].path);
+    // KOReader starts loading once it reads this line.
+    puts("shown");
+    fflush(stdout);
     bool asleep = false;
     string clock = App::status();
     while (app.action.empty()) {
