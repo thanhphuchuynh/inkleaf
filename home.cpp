@@ -339,6 +339,7 @@ struct App {
     }
 };
 
+#include "warm.h"
 #ifdef __linux__
 #include "kindle.h"
 #endif
@@ -347,6 +348,12 @@ int main(int argc, char **argv) {
     if (argc < 3) return 2;
     App app;
     if (!app.init(argv[1], argv[2])) { fprintf(stderr, "InkLeaf home: fonts unavailable\n"); return 3; }
+    if (argc == 4 && !strcmp(argv[3], "--warm")) {  // test mode
+        Warm w(64 << 20);
+        w.koreader(app.recent.empty() ? "" : app.recent[0].path);
+        printf("%zu files, %zu bytes\n", w.files, w.bytes);
+        return 0;
+    }
     // Test mode: home <root> <fonts> --sim out.pgm [x,y | swipe-left | swipe-right]...
     if (argc >= 5 && !strcmp(argv[3], "--sim")) {
         for (int i = 5; i < argc && app.action.empty(); ++i) {

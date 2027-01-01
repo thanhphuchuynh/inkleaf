@@ -3,6 +3,10 @@
 local home = os.getenv("KO_HOME")
 if not home or home ~= require("datastorage"):getDataDir() then return end
 if not arg or arg[1] ~= "/mnt/us/documents" then return end
+local function now()
+    local s, us = require("ffi/util").gettime()
+    return tonumber(s) * 1000 + tonumber(us) / 1000
+end
 local result = home.."/home.action"
 os.remove(result)
 io.stdout:flush()
@@ -20,6 +24,7 @@ if action == "exit" then
     os.exit(0, true)
 elseif action == "open" and path and path ~= "" then
     arg[1] = path
+    package.loaded.inkleaf_timer = {start=now(), now=now}
 elseif action == "settings" or action == "files" then
     package.loaded.inkleaf_start = action
 end

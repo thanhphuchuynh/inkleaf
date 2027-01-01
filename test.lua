@@ -96,6 +96,7 @@ assert(state:find("\nstats\t1\t5\t2h 00m\t0h 05m\t"..os.date("%Y-%m-%d").."\n",1
 assert(state:find("\noptions\t1\t0\n",1,true),state)
 
 -- Early patch: every native result, including failure.
+p["ffi/util"]={gettime=function() return 5,0 end}
 local realExecute,realExit=os.execute,os.exit
 local function early(status,result,first)
     arg={first or "/mnt/us/documents"}
@@ -112,6 +113,24 @@ local function early(status,result,first)
     return arg[1],p.inkleaf_start,exited
 end
 assert(early(0,"open\n"..path.."Tiếng Việt.pdf\n")==path.."Tiếng Việt.pdf")
+assert(p.inkleaf_timer and p.inkleaf_timer.now()==5000)
+-- Timing hook: runs once, passes arguments through, then restores the original.
+do
+    local seen,ui=0,p["ui/uimanager"]
+    local original=function(_,f) seen=seen+1; assert(f=="book") end
+    p["apps/reader/readerui"].doShowReader=original
+    ui.nextTick=function(_,fn) fn() end
+    local cdef=require("ffi").cdef
+    local show=fm.showFiles
+    require("ffi").cdef=function() end  -- already declared by the first load
+    dofile("package/inkleaf/patches/2-inkleaf.lua")
+    require("ffi").cdef=cdef
+    fm.showFiles=show
+    local rui=p["apps/reader/readerui"]
+    assert(rui.doShowReader~=original)
+    rui:doShowReader("book")
+    assert(seen==1 and rui.doShowReader==original and not p.inkleaf_timer)
+end
 assert(select(3,early(0,"exit\n\n"))==0)
 assert(select(2,early(0,"settings\n\n"))=="settings")
 local a,b,c=early(256,nil)

@@ -33,6 +33,9 @@ def text(p):
     out = b""
     while (c := bytes(mu.mem_read(p, 1))) != b"\0": out += c; p += 1
     return out.decode()
+listing = {}
+def stat64(st):
+    b = bytearray(104); struct.pack_into("<I", b, 16, st.st_mode); struct.pack_into("<q", b, 48, st.st_size); return bytes(b)
 def osflags(f):
     return (f & 3) | (os.O_CREAT if f & 0o100 else 0) | (os.O_TRUNC if f & 0o1000 else 0)
 def call(n, a):
@@ -64,10 +67,23 @@ def call(n, a):
         size = up(a[1]); p = nextmap; nextmap += size + 4096; mu.mem_map(p, size)
         if not a[3] & 0x20: mu.mem_write(p, os.pread(a[4], a[1], a[5] * 4096))
         return p
+    if n == 196:
+        st = os.lstat(text(a[0])); mu.mem_write(a[1], stat64(st)); return 0
+    if n == 195:
+        st = os.stat(text(a[0])); mu.mem_write(a[1], stat64(st)); return 0
+    if n == 217:
+        names = listing.setdefault(a[0], sorted(os.listdir(a[0]))); out = b""
+        while names:
+            raw = names[0].encode() + b"\0"; size = (19 + len(raw) + 7) & ~7
+            if len(out) + size > a[2]: break
+            out += (struct.pack("<QqHB", 1, 1, size, 0) + raw).ljust(size, b"\0"); names.pop(0)
+        if not out: listing.pop(a[0])
+        mu.mem_write(a[1], out); return len(out)
     if n == 91: mu.mem_unmap(a[0], up(a[1])); return 0
-    if n == 197 or (n == 397 and not text(a[1])):
-        st = os.fstat(a[0])
-        if n == 197: mu.mem_write(a[1], bytes(44) + b"")  ; mu.mem_write(a[1] + 48, struct.pack("<q", st.st_size))
+    if n == 197 or n == 397:
+        name = text(a[1]) if n == 397 else ""
+        st = (os.lstat if a[2] & 0x100 else os.stat)(name) if name else os.fstat(a[0])
+        if n == 197: mu.mem_write(a[1], stat64(st))
         else:
             b = bytearray(256); struct.pack_into("<Q", b, 40, st.st_size); struct.pack_into("<H", b, 28, st.st_mode & 0xFFFF); mu.mem_write(a[4], bytes(b))
         return 0

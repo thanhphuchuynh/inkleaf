@@ -1,11 +1,13 @@
-# InkLeaf 0.3 — Kindle Basic 4
+# InkLeaf 0.4 — Kindle Basic 4
 
 A CrossInk-inspired home screen for a jailbroken Kindle Basic 4.
 
 A small native C++ program draws Home, Library and Stats straight to the E-Ink
 display as soon as InkLeaf starts. KOReader loads only when you open a book, a
 setting or the file browser. It then stays loaded, and shows the same shelf when
-you close the book, so the next one opens faster. If the native screen cannot
+you close the book, so the next one opens faster. While Home is showing, a
+low-priority helper reads KOReader and the current book into memory so the first
+book opens sooner. If the native screen cannot
 run, the KOReader shelf appears instead.
 
 - Home: continue reading, progress, three more books, cached covers

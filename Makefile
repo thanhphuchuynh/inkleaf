@@ -9,7 +9,7 @@ build/shelf.so: shelf.cpp $(APP)/shelf.h | build
 	$(CXX) $(CXXFLAGS) -dynamiclib shelf.cpp -o $@
 build/index: index.cpp | build
 	$(CXX) $(CXXFLAGS) $< -o $@
-build/home: home.cpp kindle.h shelf.cpp $(APP)/shelf.h third_party/stb_truetype.h | build
+build/home: home.cpp kindle.h warm.h shelf.cpp $(APP)/shelf.h third_party/stb_truetype.h | build
 	$(CXX) $(CXXFLAGS) home.cpp shelf.cpp -o $@
 test: build/shelf.so build/index build/home
 	cp $(APP)/shelf.h build
