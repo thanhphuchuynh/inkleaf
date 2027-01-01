@@ -35,6 +35,15 @@ p["lua-ljsqlite3/init"]={open=function() return {rowexec=function() return 5,720
 p["ffi/sha2"]={md5=function() return "test" end}
 p.json={encode=function() return "{}" end}
 local img={getWidth=function() return 200 end,getHeight=function() return 300 end,free=function() end}
+-- Saved words without a database: refresh and import are covered by test_koreader.sh.
+local realDofile=dofile
+local learn=realDofile("package/inkleaf/learn.lua")
+learn.refresh=function() end
+learn.import=function() return 0 end
+dofile=function(path) if path:find("learn.lua",1,true) then return learn end; return realDofile(path) end
+p.pluginloader={loadPlugins=function() return {} end}
+p["ui/widget/textboxwidget"]=obj:extend{PTF_HEADER="",PTF_BOLD_START="",PTF_BOLD_END="",
+    paintTo=function(t) painted[t.text]=true end,free=function() end}
 p["ui/renderimage"]={scaleBlitBuffer=function() return img end}
 p["document/documentregistry"]={openDocument=function()
     return {getProps=function() return {authors="Sample Author"} end,
@@ -59,6 +68,10 @@ do
         local st={tab=tab,filter=filter,page=1,pages=2,count=count,rows=rows,has_last=flag,recent=flag,compact=flag,progress={[0]=pct}}
         local c=ffi.new("InkState",tab,filter,1,2,count,rows,flag,flag,flag)
         c.progress[0]=pct
+        -- Learning views share the other fields, so vary them together.
+        for view=0,(tab==2 and 6 or 0) do
+        st.view,st.due,st.saved,st.list,st.learned=view,count*flag,count,filter%3,flag
+        c.view,c.due,c.saved,c.list,c.learned=view,count*flag,count,filter%3,flag
         local list,n=lua.layout(st)
         assert(n==lib.ink_layout(c,nodes,128))
         for i=0,n-1 do
@@ -67,6 +80,7 @@ do
         end
         for x=5,995,90 do for y=5,995,45 do assert(lua.hit(list,n,x,y)==lib.ink_hit(nodes,n,x,y)) end end
         cases=cases+1
+        end
     end end end end end
     print(cases.." layouts match C++")
 end
@@ -99,14 +113,39 @@ tap(.12,.96)
 tap(.4,.2)
 assert(not screen and opened:match("pdf$") and not scheduled)
 fm:showFiles()
-tap(.62,.96)
+tap(.62,.96); tap(.62,.74)
 assert(painted["2h 00m"] and painted["0h 05m"])
 tap(.88,.96)
-for i=0,4 do tap(.7,.17+.114*i) end
+settings.vocabulary_builder.enabled=false; settings.dicts_order={}
+for i=0,5 do tap(.7,.14+.1*i) end
 assert(settings.inkleaf_compact and settings.inkleaf_covers==false)
-assert(settings.screensaver_type=="cover" and settings.vocabulary_builder.enabled and next(settings.dicts_order))
+assert(settings.screensaver_type=="cover" and settings.vocabulary_builder.enabled and next(settings.dicts_order) and settings.inkleaf_english_first)
 tap(.35,.96)
 assert(screen.state.rows==9)
+-- Review in the KOReader shelf, and the same file read back by the native one.
+os.remove(home.."/reviews.tsv"); os.remove(home.."/cards.tsv")
+local lines={}
+for i=1,12 do
+    learn.cards[i]={word="word"..i,due=1000+i,streak=i==12 and 7 or 0,reviews=0,last=1000,book="Book",ipa="/x/",kind="danh từ",vi="nghĩa "..i,en="",sentence="A \1word"..i.."\2 here."}
+    local c=learn.cards[i]
+    lines[i]=table.concat({c.word,c.due,c.streak,c.reviews,c.last,c.book,c.ipa,c.kind,c.vi,c.en,c.sentence},"\t")
+end
+local f=assert(io.open(home.."/cards.tsv","wb")); f:write(table.concat(lines,"\n"),"\n"); f:close()
+tap(.6,.96); assert(screen.state.due==12 and screen.state.view==0)
+tap(.5,.32); paint(); assert(screen.state.view==1 and painted["word1"] and painted["1 of 10"])
+tap(.5,.9); paint(); assert(painted["nghĩa 1"] and painted["again in 30 min"])
+tap(.2,.9)                                   -- forgot: comes back at the end
+for i=1,10 do tap(.5,.9); tap(.8,.9) end
+paint(); assert(screen.state.view==3 and painted["10 words reviewed"] and painted["9"] and screen.state.due==2)
+tap(.5,.9); tap(.6,.96); tap(.5,.65 - .1)
+assert(screen.state.view==4 and screen.state.count==1,"learned list")
+tap(.5,.2); assert(screen.state.view==5 and screen.state.learned==1); tap(.93,.04); tap(.5,.12)
+assert(screen.state.count==7); tap(.9,.87); assert(screen.state.page==2 and screen.state.count==4)
+tap(.5,.2); paint(); tap(.5,.92); assert(screen.state.view==4 and #learn.list(2,os.time())==2,"know this word")
+tap(.93,.04); tap(.6,.74); paint(); assert(screen.state.view==6 and painted["Active days"]); tap(.93,.04)
+local after=io.open(home.."/after.tsv","wb")
+for _,c in ipairs(learn.cards) do after:write(c.word,"\t",c.due,"\t",c.streak,"\n") end
+after:close()
 tap(.93,.04)
 assert(quit)
 
@@ -115,7 +154,7 @@ dofile("package/inkleaf/patches/8-inkleaf-state.lua")
 local state=assert(io.open(home.."/home.state")):read("*a")
 assert(state:find("history\t2\nbook\t"..path.."Tiếng Việt.pdf\t68\t",1,true),state)
 assert(state:find("\nstats\t1\t5\t2h 00m\t0h 05m\t"..os.date("%Y-%m-%d").."\n",1,true),state)
-assert(state:find("\noptions\t1\t0\n",1,true),state)
+assert(state:find("\noptions\t1\t0\t1\n",1,true),state)
 
 -- Early patch: every native result, including failure.
 p["ffi/util"]={gettime=function() return 5,0 end}

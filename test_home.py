@@ -68,12 +68,42 @@ with tempfile.TemporaryDirectory() as root:
     assert run(root, library, "400,200")[1] == ["open", books[3]]
     assert run(root, library, "swipe-left", "100,120")[0] == one, "filter returns to page 1"
 
-    px, action = run(root, "620,950")
+    px, action = run(root, "620,950", "500,740")
     assert action is None and ink(px, 710, 125, 960, 690) > .005
     today = px
     Path(root, "home.state").write_text("\n".join(state).replace(str(date.today()), "2020-01-01"))
-    assert run(root, "620,950")[0] != today, "yesterday's reading is not shown as today"
+    assert run(root, "620,950", "500,740")[0] != today, "yesterday's reading is not shown as today"
 
+    # Learning: an empty tab, then a full review.
+    learn = "620,950"
+    assert run(root, learn, "500,320")[1] is None
+    past = 1000
+    cards = [f"word{i}\t{past + i}\t0\t0\t{past}\tDune\t/x/\tdanh từ\tnghĩa {i}\tmeaning {i}\tThe \x01word{i}\x02 is here." for i in range(12)]
+    Path(root, "cards.tsv").write_text("\n".join(cards) + "\n")
+    reviews = Path(root, "reviews.tsv")
+    home, _ = run(root)
+    assert ink(home, 46, 467, 70, 535) > .95, "review strip on Home"
+    front, _ = run(root, "500,500")
+    back, _ = run(root, "500,500", "500,900")
+    assert front != back and not reviews.exists()
+    run(root, "500,500", "500,900", "200,900")
+    assert reviews.read_text().startswith("word0\tforgot\t")
+    reviews.unlink()
+    _, action = run(root, learn, "500,320", *["500,900", "800,900"] * 10, "500,900")
+    log = [line.split("\t")[:2] for line in reviews.read_text().splitlines()]
+    assert log == [[f"word{i}", "got"] for i in range(10)] and action is None, log
+    run(root, "500,500", *["500,900", "800,900"] * 2)  # answers survive a restart: two words left
+    assert len(reviews.read_text().splitlines()) == 12
+    assert run(root, learn, "500,320")[0] == run(root, learn)[0], "nothing left to review"
+    run(root, learn, "500,450", "500,220", "500,920")  # My words > first word > I know this word
+    assert reviews.read_text().splitlines()[-1].startswith("word0\tknow\t")
+    words = run(root, learn, "500,450")[0]
+    assert run(root, learn, "500,450", "swipe-left")[0] != words
+    assert run(root, learn, "500,740")[0] not in (words, run(root, learn)[0]), "stats open from Learn"
+    for line in ("\t\t", "a\tb", "word1\tgot\tx"):  # damaged files are ignored
+        with reviews.open("a") as f: f.write(line + "\n")
+    with Path(root, "cards.tsv").open("a") as f: f.write("broken\n\n")
+    run(root, learn, "500,450")
     assert run(root, "870,950")[1] == ["settings", ""]
     assert run(root, "890,40")[1] == ["exit", ""]
 print(f"Native home passed ({checks} runs)")

@@ -8,4 +8,5 @@
 !/package/inkleaf/start.sh
 !/package/inkleaf/patches/
 !/package/inkleaf/shelf.lua
+!/package/inkleaf/learn.lua
 /build/

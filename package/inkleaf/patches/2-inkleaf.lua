@@ -8,7 +8,7 @@ local function read(path)
     f:close()
     return data
 end
-local layout = dofile(home.."/shelf.lua")
+local layout,learn = dofile(home.."/shelf.lua"),dofile(home.."/learn.lua")
 local FM = require("apps/filemanager/filemanager")
 local UI = require("ui/uimanager")
 local Device = require("device")
@@ -22,6 +22,7 @@ local S = G_reader_settings
 local Shelf = require("ui/widget/container/inputcontainer"):extend{covers_fullscreen=true}
 local normal, active = FM.showFiles, nil
 local tab, filter, page = 0,0,1
+local view, list, word, session = 0,1,nil,nil
 local books, byPath = {},{}
 local dict = (os.getenv("STARDICT_DATA_DIR") or "data/dict").."/English-Vietnamese dictionary/en_vi.ifo"
 local function available() return lfs.attributes(dict,"mode")=="file" end
@@ -38,6 +39,38 @@ local function prefer(enable)
 end
 local function vocabulary()
     return S:readSetting("vocabulary_builder",{enabled=false,with_context=true})
+end
+local function englishFirst() return S:readSetting("inkleaf_english_first")==true end
+-- Learning setup, once: Vietnamese first, save looked-up words, bring over old ones.
+if not S:readSetting("inkleaf_learning") then
+    local v=vocabulary()
+    v.enabled=true
+    S:saveSetting("vocabulary_builder",v)
+    if available() then prefer(true) end
+    local ok,n=pcall(learn.import,"settings/vocabulary_builder.sqlite3")
+    print("InkLeaf words imported:",n)
+    if ok then S:saveSetting("inkleaf_learning",true) end
+end
+-- Automatic saving: skip very common words, and never interrupt for a known one.
+do
+    local Loader=require("pluginloader")
+    local load=Loader.loadPlugins
+    Loader.loadPlugins=function(self,...)
+        local on,off=load(self,...)
+        if not package.loaded.inkleaf_words then
+            package.loaded.inkleaf_words=true
+            for _,plugin in ipairs(on or {}) do
+                if (plugin.name=="vocabbuilder" or plugin.name=="vocabulary_builder") and plugin.onWordLookedUp then
+                    local save=plugin.onWordLookedUp
+                    plugin.onWordLookedUp=function(this,word,title,manual)
+                        if not manual and vocabulary().enabled and (learn.isCommon(word) or learn.seenAgain(word)) then return true end
+                        return save(this,word,title,manual)
+                    end
+                end
+            end
+        end
+        return on,off
+    end
 end
 local function covers() return S:readSetting("inkleaf_covers")~=false end
 for path in (read(home.."/catalog") or ""):gmatch("([^%z]+)%z") do
@@ -162,7 +195,10 @@ local function progress(b)
     return math.min(100,math.max(0,math.floor((info.percent_finished or 0)*100+.5)))
 end
 -- Called by 8-inkleaf-state.lua while KOReader is closing.
+package.loaded.inkleaf_learn=learn
 package.loaded.inkleaf_export=function()
+    local saved,why=pcall(learn.refresh)
+    if not saved then print("InkLeaf words not saved",why) end
     local list,opened=homeBooks()
     local lines={"history\t"..opened}
     local started=os.time()
@@ -183,7 +219,7 @@ package.loaded.inkleaf_export=function()
     end
     local v=stats()
     lines[#lines+1]=table.concat({"stats",v[2],v[3],v[4],v[5],os.date("%Y-%m-%d")},"\t")
-    lines[#lines+1]="options\t"..(S:readSetting("inkleaf_compact") and 1 or 0).."\t"..(covers() and 1 or 0)
+    lines[#lines+1]="options\t"..(S:readSetting("inkleaf_compact") and 1 or 0).."\t"..(covers() and 1 or 0).."\t"..(englishFirst() and 1 or 0)
     local out=assert(io.open(home.."/home.state.new","wb"))
     out:write(table.concat(lines,"\n"),"\n")
     out:close()
@@ -197,6 +233,8 @@ function Shelf:init()
         ShelfTap={Range:new{ges="tap",range=self.dimen}},
         ShelfSwipe={Range:new{ges="swipe",range=self.dimen}},
     }
+    local ok,err=pcall(learn.refresh)  -- words looked up since the last time
+    if not ok then print("InkLeaf words unavailable",err) end
     self.state={progress={}}
     self.images,self.fetched={},{}
     self.loadNext=function()
@@ -229,18 +267,22 @@ end
 function Shelf:update()
     UI:unschedule(self.loadNext)
     local st=self.state
-    st.tab,st.filter=tab,filter
+    st.tab,st.filter,st.view,st.list=tab,filter,view,list
+    st.due,st.saved=#learn.list(0,os.time()),#learn.cards
+    self.card=view==5 and word or (view==1 or view==2) and session.queue[1] or nil
+    st.learned=self.card and self.card.streak>=learn.LEARNED and 1 or 0
+    st.has_last=byPath[S:readSetting("lastfile")] and 1 or 0
     st.compact=S:readSetting("inkleaf_compact") and 1 or 0
     st.rows=(self.dimen.h>self.dimen.w and 7 or 4)+st.compact*2
     self.visible={}
-    local list=self.visible
+    local shown=self.visible
     if tab==0 then
         local read
-        list,read=homeBooks()
-        self.visible=list
+        shown,read=homeBooks()
+        self.visible=shown
         st.has_last=read>0 and 1 or 0
         st.recent=read==4 and 1 or 0
-        for i,b in ipairs(list) do
+        for i,b in ipairs(shown) do
             b.progress=progress(b)
             st.progress[i-1]=b.progress
         end
@@ -256,27 +298,66 @@ function Shelf:update()
         st.pages=math.max(1,math.ceil(#self.filtered/st.rows))
         page=math.max(1,math.min(st.pages,page))
         st.page=page
-        for i=(page-1)*st.rows+1,math.min(#self.filtered,page*st.rows) do list[#list+1]=self.filtered[i] end
+        for i=(page-1)*st.rows+1,math.min(#self.filtered,page*st.rows) do shown[#shown+1]=self.filtered[i] end
     elseif tab==2 then
-        self.values=stats()
+        if view==4 then
+            self.words=learn.list(list,os.time())
+            st.pages=math.max(1,math.ceil(#self.words/7))
+            page=math.max(1,math.min(st.pages,page))
+            st.page=page
+        elseif view==0 or view==6 then self.values=stats() end
     else
         local function toggle(v) return v and "On" or "Off" end
         self.values={toggle(st.compact==1),toggle(covers()),toggle(S:readSetting("screensaver_type")=="cover"),
-            toggle(vocabulary().enabled),available() and toggle(preferred()) or "Missing","›"}
+            toggle(vocabulary().enabled),available() and toggle(preferred()) or "Missing",englishFirst() and "English" or "Vietnamese","›"}
     end
-    st.count=#list
+    st.count=#shown
+    if tab==2 and view==4 then st.count=math.min(7,#self.words-(page-1)*7) end
     self.nodes,self.count=layout.layout(st)
     self:scheduleCover()
 end
 
+local function plural(n) return n..(n==1 and " word" or " words") end
+function Shelf:learnText(key,i)
+    local st,now=self.state,os.time()
+    if key=="@review" then return plural(st.due).." to review"
+    elseif key=="@due" then return st.due>0 and plural(st.due) or st.saved>0 and "All done" or "No words yet"
+    elseif key=="@next" then
+        if st.saved==0 then return "No saved words yet" end
+        local first=math.huge
+        for _,c in ipairs(learn.cards) do first=math.min(first,c.due) end
+        return "Next words in "..learn.span(first-now)
+    elseif key=="@saved" then return st.saved.."   ›"
+    elseif key=="@learned" then return #learn.list(2,now).."   ›"
+    elseif key=="@session" then return (session.done+1).." of "..session.total
+    elseif key=="@reviewed" then return plural(session.done).." reviewed"
+    elseif key=="@first" then return tostring(session.done-session.misses)
+    elseif key=="@missed" then return tostring(session.misses)
+    elseif key=="@left" then return tostring(st.due) end
+    local c=view==4 and self.words[(page-1)*7+i+1] or self.card
+    if not c then return "" end
+    local en=englishFirst() and c.en~=""
+    if key=="@word" then return c.word
+    elseif key=="@meaning" then return c.vi~="" and c.vi or c.en
+    elseif key=="@main" then return en and c.en or c.vi~="" and c.vi or c.en~="" and c.en or "Not in the dictionaries"
+    elseif key=="@second" then return en and c.vi or c.vi~="" and c.en or ""
+    elseif key=="@sound" then return c.ipa..(c.ipa~="" and c.kind~="" and "    " or "")..c.kind
+    elseif key=="@sentence" then return c.sentence
+    elseif key=="@book" then return c.book~="" and "From "..c.book or ""
+    elseif key=="@again" then return "again in "..learn.span(learn.interval(c.streak+1))
+    elseif key=="@when" then return c.due<=now and "Ready to review" or "Next review in "..learn.span(c.due-now) end
+    return ""
+end
 function Shelf:resolve(key,i)
+    if key:sub(1,1)~="@" then return key end
     local b=self.visible[i+1]
+    if key=="@review" or tab==2 and key~="@value" and key~="@status" and key~="@pages" then return self:learnText(key,i) end
     if key=="@title" then return b.title
     elseif key=="@author" then return b.author or b.ext
     elseif key=="@percent" then return b.progress>0 and b.progress.."% read" or "Open book  ›"
     elseif key=="@short" then return tab==0 and b.progress>0 and b.progress.."%" or b.ext
     elseif key=="@value" then return tostring(self.values[i+1])
-    elseif key=="@pages" then return page.." / "..self.state.pages.."   ·   "..#self.filtered
+    elseif key=="@pages" then return page.." / "..self.state.pages.."   ·   "..(tab==2 and #self.words or #self.filtered)
     elseif key=="@status" then
         local ok,v=pcall(function() return Device:getPowerDevice():getCapacity() end)
         return os.date("%H:%M")..(ok and tonumber(v) and "   "..v.."%" or "")
@@ -290,6 +371,15 @@ function Shelf:paintTo(bb,x,y)
             fgcolor=band(style,8)>0 and BB.COLOR_WHITE or BB.COLOR_BLACK,max_width=c}
         local dim=t:getSize()
         t:paintTo(bb,a+math.floor(band(style,4)>0 and (c-dim.w)/2 or 0),b+math.floor((d-dim.h)/2))
+        t:free()
+    end
+    local function wrapped(text,a,b,c,d,size,style)
+        if text=="" then return end
+        local Box=require("ui/widget/textboxwidget")
+        if text:find("\1",1,true) then text=Box.PTF_HEADER..text:gsub("\1",Box.PTF_BOLD_START):gsub("\2",Box.PTF_BOLD_END) end
+        local t=Box:new{text=text,face=Font:getFace(band(style,2)>0 and "tfont" or "cfont",size),width=c,height=d,
+            height_adjust=true,height_overflow_show_ellipsis=true}
+        t:paintTo(bb,a,b)
         t:free()
     end
     bb:paintRect(x,y,w,h,BB.COLOR_WHITE)
@@ -312,6 +402,8 @@ function Shelf:paintTo(bb,x,y)
                 bb:paintRect(a+8,b+8,c-16,d-16,BB.COLOR_WHITE)
                 label(book.ext,a,b,c,d,18,6)
             end
+        elseif band(n.style,128)>0 then
+            wrapped(self:resolve(n.text,n.slot),a,b,c,d,n.size,n.style)
         elseif band(n.style,1)>0 then
             label(self:resolve(n.text,n.slot),a,b,c,d,n.size,n.style)
         end
@@ -329,16 +421,36 @@ function Shelf:act(action)
     if action==1 then self:onShowingReader(); UI:quit(); return true
     elseif action==2 then self:onShowingReader(); normal(FM,"/mnt/us/documents"); return true
     elseif action==3 or action==4 then
-        if tab~=1 then return true end
+        if tab~=1 and (tab~=2 or view~=4) then return true end
         local nextPage=math.min(self.state.pages,math.max(1,page+(action==3 and -1 or 1)))
         if nextPage==page then return true end
         page=nextPage
-    elseif action>=10 and action<14 then tab=action-10
+    elseif action>=10 and action<14 then tab,view,page=action-10,0,1
     elseif action>=20 and action<24 then filter,page=action-20,1
     elseif action>=30 and action<40 then
         local b=self.visible[action-29]
         if b then require("apps/reader/readerui"):showReader(b.path) end
         return true
+    elseif action==60 then
+        session=learn.start(os.time())
+        if session.total==0 then return true end
+        tab,view=2,1
+    elseif action==61 then view=2
+    elseif action==62 or action==63 then
+        if not session.queue[1] then return true end
+        learn.answer(session,action==63 and "got" or "forgot")
+        view=session.queue[1] and 1 or 3
+    elseif action==64 then view=view==5 and 4 or 0
+    elseif action==65 then view=6
+    elseif action==66 then learn.review(word,"know"); view=4
+    elseif action==67 then
+        require("apps/reader/readerui"):showReader(S:readSetting("lastfile"))
+        return true
+    elseif action>=70 and action<73 then list,page,view=action-70,1,4
+    elseif action>=80 and action<87 then
+        word=self.words[(page-1)*7+action-79]
+        if not word then return true end
+        view=5
     elseif action==50 then S:saveSetting("inkleaf_compact",self.state.compact==0)
     elseif action==51 then S:saveSetting("inkleaf_covers",not covers())
     elseif action==52 then
@@ -350,6 +462,7 @@ function Shelf:act(action)
         v.enabled=not v.enabled
         S:saveSetting("vocabulary_builder",v)
     elseif action==54 and available() then prefer(not preferred())
+    elseif action==55 then S:saveSetting("inkleaf_english_first",not englishFirst())
     else return true end
     self:update()
     UI:setDirty(self,"ui")

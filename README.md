@@ -1,4 +1,4 @@
-# InkLeaf 0.5 — Kindle Basic 4
+# InkLeaf 0.6 — Kindle Basic 4
 
 A CrossInk-inspired home screen for a jailbroken Kindle Basic 4.
 
@@ -14,9 +14,23 @@ If the native screen cannot run, the KOReader shelf appears.
 
 - Home: continue reading, progress, three more books, cached covers
 - Library: All / EPUB / PDF / Other, paging by swipe or button
-- Stats: reading time from this profile's KOReader statistics
-- Settings: compact list, covers, cover on sleep, vocabulary builder,
-  English-Vietnamese dictionary first (if installed in KOReader)
+- Learn: flashcards for words you looked up, word lists, reading stats
+- Settings: compact list, covers, cover on sleep, saving words, Vietnamese
+  dictionary first, flashcard answer in Vietnamese or English
+
+## Learning English
+
+Hold a word in a book to look it up. InkLeaf saves it with its sentence, except
+very common words. Looking up a saved word again makes it due for review.
+A review shows up to ten due words; intervals are the same as in KOReader's
+vocabulary builder, which shares the word list. Words saved in standard KOReader
+are copied in on the first start; its own list is not changed.
+
+Meanings come from the StarDict dictionaries installed in KOReader: any
+English-Vietnamese one whose entries start with `@word`, and GCIDE for English.
+GCIDE is old, so some English definitions are dated. Word forms not found are
+tried without their ending. Answers are written to `inkleaf/reviews.tsv` and
+move into KOReader's database the next time it refreshes the word list.
 
 ## Install
 
@@ -35,7 +49,6 @@ remove `inkleaf` and `extensions/inkleaf`, never the whole `extensions` folder.
 ## Build (macOS)
 
 ```
-make sim               # clickable preview with sample books
 make test              # native layout with a mocked KOReader, plus the scanner
 make arm ZIG=zig       # cross-compile with Zig 0.13
 make test-arm          # run the ARM programs in an emulator

@@ -12,6 +12,11 @@ if bg then
     step("plugins", function() require("pluginloader"):loadPlugins() end)
     step("epub", function() require("document/credocument"):engineInit() end)
     step("pdf", function() require("ffi/mupdf") end)
+    step("words", function()
+        -- First start only: give the open home screen something to review.
+        local learn = package.loaded.inkleaf_learn
+        if learn and not learn.hasCards() then learn.refresh() end
+    end)
     require = bg.require
     print(string.format("InkLeaf timing: KOReader loaded behind home %.0f ms%s",
         bg.now() - bg.started, bg.done and " (after the choice)" or ""))

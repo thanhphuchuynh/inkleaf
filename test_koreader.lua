@@ -17,12 +17,31 @@ local function shot(name) UI:forceRePaint(); Screen.bb:writePNG(out..name..".png
 local first = io.open(out.."catalog"):read("*a"):match("^[^%z]+")
 local steps = {
     {6, function() assert(reader() and reader().document.file == first, "first book is not open"); shot("1-book") end},
-    {1, function() reader():handleEvent(require("ui/event"):new("GotoViewRel", 1)) end},
+    {1, function()
+        reader():handleEvent(require("ui/event"):new("GotoViewRel", 1))
+        for _, w in ipairs{"abundant", "The", "abundant", "reluctant"} do
+            reader():handleEvent(require("ui/event"):new("WordLookedUp", w, "Test Book"))
+        end
+        for _, w in ipairs(UI._window_stack) do
+            assert(not (w.widget.word and w.widget.prev_context) and not w.widget.highlighted_word, "lookup of a saved word opened a dialog")
+        end
+    end},
     {2, function() local r = reader(); r:onClose(); r:showFileManager() end},
     {4, function() assert(not reader()); shot("2-home") end},
     {1, function() tap(370, 950); shot("3-library") end},
-    {1, function() tap(620, 950); shot("4-stats") end},
-    {1, function() tap(870, 950); for i = 0, 4 do tap(700, 170 + 114 * i) end; shot("5-settings"); for i = 0, 4 do tap(700, 170 + 114 * i) end end},
+    {1, function()
+        tap(620, 950); shot("4-learn")
+        local s, learn, names = shelf(), package.loaded.inkleaf_learn, {}
+        for _, c in ipairs(learn.cards) do names[c.word] = c end
+        assert(names.abundant and names.reluctant and names.drill and not names.The and not names.the, "saved words")
+        assert(s.state.saved == 3 and s.state.due == 1, "only the imported word is due")
+        assert(names.drill.sentence == "He bought two \1drills\2 yesterday.", names.drill.sentence)
+        if os.getenv("HAS_DICT") then assert(names.reluctant.vi:find("miễn cưỡng") and names.drill.en ~= "", "meanings") end
+        tap(500, 320); shot("4a-front"); tap(500, 900); shot("4b-back"); tap(800, 900); shot("4c-done")
+        assert(s.state.view == 3 and names.drill.streak == 1)
+        tap(500, 900); tap(620, 950); tap(500, 450); shot("4d-words"); tap(500, 220); shot("4e-word"); tap(890, 40); tap(890, 40)
+    end},
+    {1, function() tap(870, 950); for i = 0, 5 do tap(700, 140 + 100 * i) end; shot("5-settings"); for i = 0, 5 do tap(700, 140 + 100 * i) end end},
     {1, function() tap(120, 950) end},
     {1, function() tap(150, 650) end},
     {7, function() assert(reader() and reader().document.file ~= first, "second book is not open"); shot("6-second") end},

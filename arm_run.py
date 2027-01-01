@@ -37,7 +37,7 @@ listing = {}
 def stat64(st):
     b = bytearray(104); struct.pack_into("<I", b, 16, st.st_mode); struct.pack_into("<q", b, 48, st.st_size); return bytes(b)
 def osflags(f):
-    return (f & 3) | (os.O_CREAT if f & 0o100 else 0) | (os.O_TRUNC if f & 0o1000 else 0)
+    return (f & 3) | (os.O_CREAT if f & 0o100 else 0) | (os.O_TRUNC if f & 0o1000 else 0) | (os.O_APPEND if f & 0o2000 else 0)
 def call(n, a):
     global brk, nextmap, code
     if n in (1, 248): code = a[0]; mu.emu_stop(); return 0

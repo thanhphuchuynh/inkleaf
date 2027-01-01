@@ -236,7 +236,11 @@ static int runKindle(App &app) {
             if (got < 0) { fprintf(stderr, "InkLeaf home: touch lost\n"); return 8; }
         }
         string now = App::status();
-        if (!asleep && app.action.empty() && now != clock) {
+        if (!asleep && app.action.empty() && app.refresh()) {
+            clock = now;
+            app.paint(c);
+            screen.show(c);
+        } else if (!asleep && app.action.empty() && now != clock) {
             clock = now;
             app.paint(c);
             screen.show(c, c.w / 2, 0, c.w * 3 / 10, c.h * 78 / 1000, false);

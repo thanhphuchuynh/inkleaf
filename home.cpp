@@ -63,6 +63,8 @@ struct Font {
     }
 };
 
+#include "learn.h"
+
 static std::vector<int> codepoints(const string &s) {
     std::vector<int> out;
     for (size_t i = 0; i < s.size();) {
@@ -114,6 +116,64 @@ static void drawText(Canvas &c, const Font &font, const string &s, int x, int y,
     }
 }
 
+static float textWidth(const Font &font, const string &s, int size) {
+    const float scale = stbtt_ScaleForMappingEmToPixels(&font.info, size);
+    const auto cps = codepoints(s);
+    float total = 0;
+    for (size_t i = 0; i < cps.size(); ++i) {
+        int adv, lsb;
+        stbtt_GetCodepointHMetrics(&font.info, cps[i], &adv, &lsb);
+        total += scale * (adv + (i + 1 < cps.size() ? stbtt_GetCodepointKernAdvance(&font.info, cps[i], cps[i + 1]) : 0));
+    }
+    return total;
+}
+
+// Word-wrapped text. \1 and \2 switch bold on and off.
+static void drawWrapped(Canvas &c, const Font &regular, const Font &bold, const string &s, int x, int y, int w, int h, int size, int flags) {
+    struct Piece { string text; bool strong; float x; };
+    const int step = size * 145 / 100, lines = std::max(1, h / step);
+    std::vector<std::vector<Piece>> out(1);
+    bool strong = flags & INK_BOLD, gap = false, cut = false;
+    float pen = 0;
+    const float space = textWidth(regular, " ", size);
+    std::vector<Piece> word;  // pieces that must stay together
+    float width = 0;
+    string part;
+    auto piece = [&] {
+        if (part.empty()) return;
+        word.push_back({part, strong, width});
+        width += textWidth(strong ? bold : regular, part, size);
+        part.clear();
+    };
+    auto flush = [&] {
+        piece();
+        if (word.empty() || cut) return;
+        if (gap && pen + space + width > w) {
+            if (int(out.size()) == lines) { cut = true; return; }
+            out.emplace_back();
+            pen = 0;
+            gap = false;
+        }
+        if (gap) pen += space;
+        for (auto &p : word) { p.x += pen; out.back().push_back(p); }
+        pen += width;
+        gap = true;
+        word.clear();
+        width = 0;
+    };
+    for (char ch : s) {
+        if (ch == ' ') flush();
+        else if (ch == 1) { piece(); strong = true; }
+        else if (ch == 2) { piece(); strong = flags & INK_BOLD; }
+        else part += ch;
+    }
+    flush();
+    if (cut && !out.back().empty()) out.back().back().text += "…";
+    for (size_t i = 0; i < out.size(); ++i)
+        for (auto &p : out[i])
+            drawText(c, p.strong ? bold : regular, p.text, x + int(p.x), y + int(i) * step, w + size - int(p.x), step, size, 0);
+}
+
 // Covers are 8-bit binary PGM thumbnails written by the Lua side.
 static bool drawCover(Canvas &c, const string &path, int x, int y, int w, int h) {
     string data = path.empty() ? "" : slurp(path);
@@ -162,7 +222,10 @@ struct App {
     InkState st{};
     InkNode nodes[128];
     int count = 0;
-    bool covers = true;
+    bool covers = true, englishFirst = false;
+    Learn learn;
+    std::vector<int> words;  // visible list
+    int word = -1;
     std::vector<Book> all, recent, shown;
     std::vector<int> filtered;
     string stats[5];
@@ -184,6 +247,9 @@ struct App {
             return c ? c < 0 : a.path < b.path;
         });
         readState();
+        learn.root = root;
+        learn.load();
+        st.list = 1;
         update();
         return true;
     }
@@ -223,9 +289,10 @@ struct App {
                 time_t now = time(nullptr);
                 strftime(today, sizeof today, "%Y-%m-%d", localtime(&now));
                 stats[4] = f[5] == today ? f[4] : "0h 00m";
-            } else if (f[0] == "options" && f.size() == 3) {
+            } else if (f[0] == "options" && f.size() >= 3) {
                 st.compact = f[1] == "1";
                 covers = f[2] == "1";
+                englishFirst = f.size() > 3 && f[3] == "1";
             }
         }
     }
@@ -233,6 +300,9 @@ struct App {
 
     void update() {
         st.rows = 7 + 2 * st.compact;
+        st.due = int(learn.list(0).size());
+        st.saved = int(learn.cards.size());
+        st.has_last = historyCount > 0 && !recent.empty();
         shown.clear();
         if (st.tab == 0) {
             auto push = [&](const Book &b) {
@@ -241,7 +311,6 @@ struct App {
                 shown.push_back(b);
             };
             for (auto &b : recent) push(b);
-            st.has_last = historyCount > 0 && !recent.empty();
             st.recent = historyCount >= 4 && shown.size() == 4;
             for (auto &b : all) push(b);
             for (size_t i = 0; i < shown.size(); ++i) st.progress[i] = shown[i].progress;
@@ -257,7 +326,57 @@ struct App {
                 shown.push_back(all[filtered[i]]);
         }
         st.count = int(shown.size());
+        if (st.tab == 2 && st.view == INK_VIEW_WORDS) {
+            words = learn.list(st.list);
+            st.pages = std::max(1, (int(words.size()) + 6) / 7);
+            st.page = std::max(1, std::min(st.pages, st.page));
+            st.count = std::min(7, int(words.size()) - (st.page - 1) * 7);
+        }
+        st.learned = card() && card()->streak >= Learn::kLearned;
         count = ink_layout(&st, nodes, 128);
+    }
+
+    const Card *card() const {
+        if (st.tab != 2) return nullptr;
+        if (st.view == INK_VIEW_WORD) return word >= 0 && word < int(learn.cards.size()) ? &learn.cards[word] : nullptr;
+        const bool reviewing = st.view == INK_VIEW_FRONT || st.view == INK_VIEW_BACK;
+        return reviewing && !learn.queue.empty() ? &learn.cards[learn.queue[0]] : nullptr;
+    }
+    // Pick up words KOReader saved while home is open, but never in the middle of a review.
+    bool refresh() {
+        if ((st.tab == 2 && st.view) || !learn.load()) return false;
+        update();
+        return true;
+    }
+    static string plural(int n) { return std::to_string(n) + (n == 1 ? " word" : " words"); }
+    string learnText(const string &key, int slot) const {
+        if (key == "@review") return plural(st.due) + " to review";
+        if (key == "@due") return st.due ? plural(st.due) : st.saved ? "All done" : "No words yet";
+        if (key == "@next") return learn.next();
+        if (key == "@saved") return std::to_string(st.saved) + "   ›";
+        if (key == "@learned") return std::to_string(learn.list(2).size()) + "   ›";
+        if (key == "@session") return std::to_string(learn.done + 1) + " of " + std::to_string(learn.total);
+        if (key == "@reviewed") return plural(learn.done) + " reviewed";
+        if (key == "@first") return std::to_string(learn.done - int(learn.missed.size()));
+        if (key == "@missed") return std::to_string(learn.missed.size());
+        if (key == "@left") return std::to_string(st.due);
+        const Card *c = card();
+        if (st.view == INK_VIEW_WORDS) {
+            const size_t i = size_t(st.page - 1) * 7 + slot;
+            if (i < words.size()) c = &learn.cards[words[i]];
+        }
+        if (!c) return "";
+        const bool en = englishFirst && !c->en.empty();
+        if (key == "@word") return c->word;
+        if (key == "@meaning") return c->vi.empty() ? c->en : c->vi;
+        if (key == "@main") return en ? c->en : !c->vi.empty() ? c->vi : !c->en.empty() ? c->en : "Not in the dictionaries";
+        if (key == "@second") return en ? c->vi : c->vi.empty() ? "" : c->en;
+        if (key == "@sound") return c->sound;
+        if (key == "@sentence") return c->sentence;
+        if (key == "@book") return c->book.empty() ? "" : "From " + c->book;
+        if (key == "@again") return "again in " + span(interval(c->streak + 1));
+        if (key == "@when") return c->due <= Learn::now() ? "Ready to review" : "Next review in " + span(c->due - Learn::now());
+        return "";
     }
 
     static string status() {
@@ -271,8 +390,9 @@ struct App {
         const string key = n.text ? n.text : "";
         if (key.empty() || key[0] != '@') return key;
         if (key == "@status") return status();
-        if (key == "@pages") return std::to_string(st.page) + " / " + std::to_string(st.pages) + "   ·   " + std::to_string(filtered.size());
+        if (key == "@pages") return std::to_string(st.page) + " / " + std::to_string(st.pages) + "   ·   " + std::to_string(st.tab == 2 ? words.size() : filtered.size());
         if (key == "@value") return n.slot >= 0 && n.slot < 5 ? stats[n.slot] : "";
+        if (st.tab == 2 || key == "@review") return learnText(key, n.slot);
         if (n.slot < 0 || n.slot >= int(shown.size())) return "";
         const Book &b = shown[n.slot];
         if (key == "@title") return b.title;
@@ -293,7 +413,9 @@ struct App {
                 c.rect(x, y, w, h, 0);
                 c.rect(x + 8, y + 8, w - 16, h - 16, 255);
                 drawText(c, bold, b.ext, x, y, w, h, px(c, 18), INK_CENTER);
-            } else if (n.style & INK_TEXT)
+            } else if (n.style & INK_WRAP)
+                drawWrapped(c, regular, bold, resolve(n), x, y, w, h, px(c, n.size), n.style);
+            else if (n.style & INK_TEXT)
                 drawText(c, n.style & INK_BOLD ? bold : regular, resolve(n), x, y, w, h, px(c, n.size), n.style);
         }
     }
@@ -311,14 +433,42 @@ struct App {
         else if (a == INK_TAB + 3) action = "settings";
         else if (a == INK_PREV || a == INK_NEXT) {
             int next = st.page + (a == INK_NEXT ? 1 : -1);
-            if (st.tab != 1 || next < 1 || next > st.pages) return false;
+            if ((st.tab != 1 && (st.tab != 2 || st.view != INK_VIEW_WORDS)) || next < 1 || next > st.pages) return false;
             st.page = next;
         } else if (a >= INK_TAB && a < INK_TAB + 3) {
-            if (st.tab == a - INK_TAB) return false;
+            if (st.tab == a - INK_TAB && !st.view) return false;
             st.tab = a - INK_TAB;
+            st.view = 0;
+            st.page = 1;
+            learn.load();
         } else if (a >= INK_FILTER && a < INK_FILTER + 4) {
             st.filter = a - INK_FILTER;
             st.page = 1;
+        } else if (a == INK_REVIEW) {
+            learn.start();
+            if (!learn.total) return false;
+            st.tab = 2;
+            st.view = INK_VIEW_FRONT;
+        } else if (a == INK_SHOW) st.view = INK_VIEW_BACK;
+        else if ((a == INK_GOT || a == INK_FORGOT) && !learn.queue.empty()) {
+            learn.answer(a == INK_GOT);
+            st.view = learn.queue.empty() ? INK_VIEW_DONE : INK_VIEW_FRONT;
+        } else if (a == INK_BACK) {
+            st.view = st.view == INK_VIEW_WORD ? INK_VIEW_WORDS : 0;
+        } else if (a == INK_STATS) st.view = INK_VIEW_STATS;
+        else if (a == INK_KNOW && card()) {
+            learn.review(word, "know");
+            st.view = INK_VIEW_WORDS;
+        } else if (a == INK_READ && !recent.empty()) {
+            action = "open";
+            target = recent[0].path;
+        } else if (a >= INK_LIST && a < INK_LIST + 3) {
+            st.list = a - INK_LIST;
+            st.view = INK_VIEW_WORDS;
+            st.page = 1;
+        } else if (a >= INK_WORD && a < INK_WORD + 7 && size_t(st.page - 1) * 7 + a - INK_WORD < words.size()) {
+            word = words[size_t(st.page - 1) * 7 + a - INK_WORD];
+            st.view = INK_VIEW_WORD;
         } else if (a >= INK_OPEN && a < INK_OPEN + 10 && a - INK_OPEN < int(shown.size())) {
             action = "open";
             target = shown[a - INK_OPEN].path;
@@ -328,7 +478,10 @@ struct App {
     }
     bool tap(int x, int y) { return act(ink_hit(nodes, count, x, y)); }
     string farewell() const {
-        if (action == "open") for (auto &b : shown) if (b.path == target) return "Opening  " + b.title;
+        if (action == "open") {
+            for (auto &b : shown) if (b.path == target) return "Opening  " + b.title;
+            return "Opening  " + recent[0].title;
+        }
         return action == "exit" ? "Closing" : "Loading";
     }
     bool save() const {
