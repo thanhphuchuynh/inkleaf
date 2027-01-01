@@ -80,11 +80,26 @@ end
 -- Extract only visible covers, one per idle callback. Persist thumbnails, never
 -- full-size pages. A changed document gets a new cache key.
 local cache=home.."/cache/inkleaf"
-local function metadata(b)
+local function cacheBase(b)
     local attrs=lfs.attributes(b.path)
     if not attrs then return end
-    local id=require("ffi/sha2").md5(b.path..":"..attrs.size..":"..attrs.modification)
-    local base=cache.."/"..id
+    return cache.."/"..require("ffi/sha2").md5(b.path..":"..attrs.size..":"..attrs.modification)
+end
+local function writePGM(img,path)
+    local w,h=img:getWidth(),img:getHeight()
+    local gray=BB.new(w,h,BB.TYPE_BB8)
+    gray:blitFrom(img,0,0,0,0,w,h)
+    local out=io.open(path,"wb")
+    if out then
+        out:write("P5 "..w.." "..h.." 255\n")
+        for y=0,h-1 do out:write(ffi.string(ffi.cast("const char*",gray.data)+y*tonumber(gray.stride),w)) end
+        out:close()
+    end
+    gray:free()
+end
+local function metadata(b)
+    local base=cacheBase(b)
+    if not base then return end
     local json=require("json")
     local raw=read(base..".json")
     if raw then
@@ -93,7 +108,10 @@ local function metadata(b)
             b.title,b.author=m.title or b.title,m.author
             if not m.cover then return end
             local thumb=require("ui/renderimage"):renderImageFile(base..".png",false)
-            if thumb then return thumb end
+            if thumb then
+                if not lfs.attributes(base..".pgm") then writePGM(thumb,base..".pgm") end
+                return thumb
+            end
         end
     end
     if b.ext=="TXT" then return end
@@ -123,7 +141,53 @@ local function metadata(b)
     doc:close()
     if not ok then print("InkLeaf cover unavailable",thumb); return end
     save(thumb and pcall(thumb.writePNG,thumb,base..".png") or false)
+    if thumb then writePGM(thumb,base..".pgm") end
     return thumb
+end
+
+-- Last read, then history, then the rest of the library. Returns list, number read.
+local function homeBooks()
+    local list,seen={},{}
+    local function push(b)
+        if b and not seen[b] and #list<4 then list[#list+1]=b; seen[b]=true end
+    end
+    push(byPath[S:readSetting("lastfile")])
+    for _,entry in ipairs(require("readhistory").hist) do push(byPath[entry.file]) end
+    local read=#list
+    for _,b in ipairs(books) do push(b); if #list==4 then break end end
+    return list,read
+end
+local function progress(b)
+    local info=require("ui/widget/booklist").getBookInfo(b.path)
+    return math.min(100,math.max(0,math.floor((info.percent_finished or 0)*100+.5)))
+end
+-- Called by 8-inkleaf-state.lua while KOReader is closing.
+package.loaded.inkleaf_export=function()
+    local list,opened=homeBooks()
+    local lines={"history\t"..opened}
+    local started=os.time()
+    for _,b in ipairs(list) do
+        local base=cacheBase(b)
+        -- Add missing covers, but do not hold up closing for long.
+        if base and covers() and not lfs.attributes(base..".json") and os.time()-started<2 then
+            local ok,img=pcall(metadata,b)
+            if ok and img then img:free() end
+        elseif base and not b.author then
+            local raw=read(base..".json")
+            local ok,m=pcall(require("json").decode,raw or "")
+            if ok and type(m)=="table" then b.title,b.author=m.title or b.title,m.author end
+        end
+        local cover=base and lfs.attributes(base..".pgm") and base..".pgm" or ""
+        local function clean(v) return (tostring(v or ""):gsub("%c"," ")) end
+        lines[#lines+1]=table.concat({"book",b.path,progress(b),cover,clean(b.title),clean(b.author)},"\t")
+    end
+    local v=stats()
+    lines[#lines+1]=table.concat({"stats",v[2],v[3],v[4],v[5],os.date("%Y-%m-%d")},"\t")
+    lines[#lines+1]="options\t"..(S:readSetting("inkleaf_compact") and 1 or 0).."\t"..(covers() and 1 or 0)
+    local out=assert(io.open(home.."/home.state.new","wb"))
+    out:write(table.concat(lines,"\n"),"\n")
+    out:close()
+    os.rename(home.."/home.state.new",home.."/home.state")
 end
 
 function Shelf:init()
@@ -172,21 +236,13 @@ function Shelf:update()
     self.visible={}
     local list=self.visible
     if tab==0 then
-        local seen={}
-        local function push(b)
-            if b and not seen[b] and #list<4 then list[#list+1]=b; seen[b]=true end
-        end
-        push(byPath[S:readSetting("lastfile")])
-        for _,entry in ipairs(require("readhistory").hist) do
-            push(byPath[entry.file])
-            if #list==4 then break end
-        end
-        st.has_last=#list>0 and 1 or 0
-        st.recent=#list==4 and 1 or 0
-        for _,b in ipairs(books) do push(b); if #list==4 then break end end
+        local read
+        list,read=homeBooks()
+        self.visible=list
+        st.has_last=read>0 and 1 or 0
+        st.recent=read==4 and 1 or 0
         for i,b in ipairs(list) do
-            local info=require("ui/widget/booklist").getBookInfo(b.path)
-            b.progress=math.min(100,math.max(0,math.floor((info.percent_finished or 0)*100+.5)))
+            b.progress=progress(b)
             st.progress[i-1]=b.progress
         end
     elseif tab==1 then
@@ -309,5 +365,11 @@ function Shelf:onShelfTap(_,g)
 end
 function FM:showFiles(dir,focus,selected)
     if selected or self.instance then return normal(self,dir,focus,selected) end
-    if not active then active=Shelf:new{}; UI:show(active) end
+    if active then return end
+    local start=package.loaded.inkleaf_start
+    package.loaded.inkleaf_start=nil
+    if start=="files" then return normal(self,dir,focus,selected) end
+    if start=="settings" then tab=3 end
+    active=Shelf:new{}
+    UI:show(active)
 end

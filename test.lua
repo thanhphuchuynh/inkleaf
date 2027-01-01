@@ -22,7 +22,9 @@ p["ui/font"]={getFace=function() return {} end}
 local painted={}
 p["ui/widget/textwidget"]=obj:extend{getSize=function() return {w=40,h=22} end,
     paintTo=function(t) painted[t.text]=true end,free=function() end}
-p["ffi/blitbuffer"]={paintRect=function() end,blitFrom=function() end}
+local cdata=require("ffi").new("uint8_t[?]",400*300,90)
+p["ffi/blitbuffer"]={paintRect=function() end,blitFrom=function() end,
+    new=function(w,h) return {data=cdata,stride=w,blitFrom=function() end,free=function() end} end}
 p["libs/libkoreader-lfs"]={attributes=function(file,attr)
     if file:match("ifo$") then return "file" end
     return {size=10,modification=100}
@@ -85,4 +87,37 @@ tap(.35,.96)
 assert(screen.state.rows==9)
 tap(.93,.04)
 assert(quit)
+
+-- State handoff to the native home screen.
+dofile("package/inkleaf/patches/8-inkleaf-state.lua")
+local state=assert(io.open(home.."/home.state")):read("*a")
+assert(state:find("history\t2\nbook\t"..path.."Tiếng Việt.pdf\t68\t",1,true),state)
+assert(state:find("\nstats\t1\t5\t2h 00m\t0h 05m\t"..os.date("%Y-%m-%d").."\n",1,true),state)
+assert(state:find("\noptions\t1\t0\n",1,true),state)
+
+-- Early patch: every native result, including failure.
+local realExecute,realExit=os.execute,os.exit
+local function early(status,result,first)
+    arg={first or "/mnt/us/documents"}
+    p.inkleaf_start=nil
+    local exited
+    os.execute=function()
+        if result then local f=io.open(home.."/home.action","wb"); f:write(result); f:close() end
+        return status
+    end
+    os.exit=function(code) exited=code; error("exit") end
+    pcall(dofile,"package/inkleaf/patches/1-inkleaf-home.lua")
+    os.execute,os.exit=realExecute,realExit
+    assert(not io.open(home.."/home.action"))
+    return arg[1],p.inkleaf_start,exited
+end
+assert(early(0,"open\n"..path.."Tiếng Việt.pdf\n")==path.."Tiếng Việt.pdf")
+assert(select(3,early(0,"exit\n\n"))==0)
+assert(select(2,early(0,"settings\n\n"))=="settings")
+local a,b,c=early(256,nil)
+assert(a=="/mnt/us/documents" and not b and not c)
+assert(early(0,"open\n/x.epub\n","/some/book.epub")=="/some/book.epub")
+early(0,"settings\n\n"); quit=false
+fm:showFiles()
+assert(screen.state.tab==3)
 print("Home, covers, navigation, progress, stats, settings, resume and exit passed")
